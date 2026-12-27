@@ -24,6 +24,11 @@ import { createInitialBlackjackState, mountBlackjackPvp } from './pvp/blackjackP
 import { createInitialMahjongState, mountMahjongPvp } from './pvp/mahjongPvp.js';
 import { createInitialDuelState, mountDuelPvp } from './pvp/duelPvp.js';
 import { createInitialStockPvpState, mountStockPvp } from './pvp/stockPvp.js';
+import { createInitialClassicPvpState, mountClassicXiangqi } from './xiangqi/classicXiangqi.js';
+import { createInitialBanqiPvpState, mountBanqi } from './xiangqi/banqi.js';
+import { createInitialXiangqiMahjongState, mountXiangqiMahjong } from './xiangqi/xiangqiMahjong.js';
+import { createInitialJieqiPvpState, mountJieqi } from './xiangqi/jieqi.js';
+import { createInitialShowdownState, mountXiangqiShowdown } from './xiangqi/xiangqiShowdown.js';
 
 const TOURNEY_MODULES = {
   pachinko_tourney: pachinkoGame,
@@ -49,7 +54,17 @@ function buildInitialGameState(gameId, room) {
   if (gameId === 'mahjong_pvp') return createInitialMahjongState(room);
   if (gameId === 'duel_pvp') return createInitialDuelState(room);
   if (gameId === 'stock_pvp') return createInitialStockPvpState(room);
+  if (gameId === 'xiangqi_classic') return createInitialClassicPvpState(room);
+  if (gameId === 'xiangqi_banqi') return createInitialBanqiPvpState(room);
+  if (gameId === 'xiangqi_mahjong') return createInitialXiangqiMahjongState(room);
+  if (gameId === 'xiangqi_jieqi') return createInitialJieqiPvpState(room);
+  if (gameId === 'xiangqi_showdown') return createInitialShowdownState(room);
   return { mode: 'tournament' };
+}
+
+let pendingPreset = null;
+export function setPendingPvpPreset({ category, gameId, ante } = {}) {
+  pendingPreset = { category, gameId, ante };
 }
 
 let rootEl = null;
@@ -181,6 +196,16 @@ function mountActiveMatch(room) {
     activeCtrl = mountDuelPvp(shell, { room, myUid, onFinish, onLeave });
   } else if (room.gameId === 'stock_pvp') {
     activeCtrl = mountStockPvp(shell, { room, myUid, onFinish, onLeave });
+  } else if (room.gameId === 'xiangqi_classic') {
+    activeCtrl = mountClassicXiangqi(shell, { mode: 'pvp', room, myUid, ante: room.ante, onFinish, onLeave });
+  } else if (room.gameId === 'xiangqi_banqi') {
+    activeCtrl = mountBanqi(shell, { mode: 'pvp', room, myUid, ante: room.ante, onFinish, onLeave });
+  } else if (room.gameId === 'xiangqi_mahjong') {
+    activeCtrl = mountXiangqiMahjong(shell, { mode: 'pvp', room, myUid, ante: room.ante, onFinish, onLeave });
+  } else if (room.gameId === 'xiangqi_jieqi') {
+    activeCtrl = mountJieqi(shell, { mode: 'pvp', room, myUid, ante: room.ante, onFinish, onLeave });
+  } else if (room.gameId === 'xiangqi_showdown') {
+    activeCtrl = mountXiangqiShowdown(shell, { mode: 'pvp', room, myUid, ante: room.ante, onFinish, onLeave });
   }
 }
 
@@ -508,6 +533,14 @@ function render() {
 export function mount(container, { navigate } = {}) {
   rootEl = container;
   navigateFn = navigate;
+  if (pendingPreset) {
+    if (pendingPreset.category) selCategory = pendingPreset.category;
+    if (pendingPreset.gameId) selGameId = pendingPreset.gameId;
+    if (pendingPreset.ante) createAnte = pendingPreset.ante;
+    const gd = PVP_GAME_MAP[selGameId];
+    if (gd) createMax = gd.defaultCount;
+    pendingPreset = null;
+  }
   if (activeCode) {
     enterRoom(activeCode);
   } else {

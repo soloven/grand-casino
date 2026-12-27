@@ -172,6 +172,17 @@ const GAMES = [
     b: '#3b0764'
   },
   {
+    id: 'xiangqi',
+    tab: 'xiangqi',
+    sub: null,
+    icon: '♟️',
+    tag: '6 大玩法・紅木專區',
+    title: '象棋專區',
+    desc: '大盤象棋、台灣暗棋、象棋麻將、揭棋、10關殘局與三張比大',
+    a: '#6b2c12',
+    b: '#2a0f06'
+  },
+  {
     id: 'stock',
     tab: 'stock',
     sub: null,
@@ -215,7 +226,10 @@ export function mount(container, { navigate }) {
           </div>
 
           <button type="button" class="lobby-pvp-cta" id="lobby-pvp-btn">
-            ⚔️ 多人對戰大廳（全館 11 款・AI 自動補位）
+            ⚔️ 多人對戰大廳（全館 16 款・AI 自動補位）
+          </button>
+          <button type="button" class="lobby-xq-cta" id="lobby-xq-btn">
+            🏮 ♟️ 象棋專區（6 大玩法・單人 AI / 連線開房）
           </button>
 
           <div class="lobby-brand">
@@ -260,7 +274,7 @@ export function mount(container, { navigate }) {
         ` : ''}
 
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
-          <div class="lobby-section-title">🎯 精選遊戲館（共 15 款）</div>
+          <div class="lobby-section-title">🎯 精選遊戲館（共 16 款）</div>
           <div style="display:flex;gap:6px;">
             <button type="button" class="btn-gold" id="lobby-lb-btn" style="padding:0 10px;font-size:12px;white-space:nowrap;">🏆 全服富豪榜</button>
             <button type="button" class="btn-dark" id="lobby-preview-fx-btn" style="padding:0 10px;font-size:12px;white-space:nowrap;">🎆 預覽</button>
@@ -314,6 +328,11 @@ export function mount(container, { navigate }) {
     container.querySelector('#lobby-pvp-btn')?.addEventListener('click', () => {
       audio.btn();
       navigate('pvp');
+    });
+
+    container.querySelector('#lobby-xq-btn')?.addEventListener('click', () => {
+      audio.chessClack();
+      navigate('xiangqi');
     });
 
     container.querySelector('#lobby-profile-btn')?.addEventListener('click', () => {

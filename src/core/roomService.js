@@ -17,7 +17,7 @@ const LOCAL_ROOMS_KEY = 'gc_pvp_rooms_v1';
 const TAB_PID_KEY = 'gc_pvp_player_id_v1';
 const STALE_ROOM_MS = 30 * 60 * 1000;
 
-export const PVP_ANTE_OPTIONS = [100, 500, 1000, 2000];
+export const PVP_ANTE_OPTIONS = [100, 500, 1000, 3000];
 
 export const AI_BACKFILL_POOL = [
   { id: 'ai_macau', nickname: '🤖 澳門小開', avatar: '😎' },
@@ -27,9 +27,10 @@ export const AI_BACKFILL_POOL = [
 ];
 
 export const PVP_CATEGORIES = [
-  { id: 'turn', label: '⚔️ 回合混戰 (4)', short: '回合混戰' },
-  { id: 'tourney', label: '🏆 機台錦標賽 (5)', short: '機台錦標賽' },
-  { id: 'strategy', label: '📈 策略競速 (2)', short: '策略競速' }
+  { id: 'turn', label: '⚔️ 回合(4)', short: '回合混戰' },
+  { id: 'tourney', label: '🏆 機台(5)', short: '機台錦標賽' },
+  { id: 'strategy', label: '📈 策略(2)', short: '策略競速' },
+  { id: 'xiangqi', label: '♟️ 象棋(5)', short: '象棋專區' }
 ];
 
 export const PVP_GAMES = [
@@ -163,6 +164,62 @@ export const PVP_GAMES = [
     defaultCount: 4,
     durationSec: 180,
     modeTag: '3 分鐘競速'
+  },
+  // 分類 D：♟️ 象棋專區連線對戰
+  {
+    id: 'xiangqi_classic',
+    category: 'xiangqi',
+    icon: '♟️',
+    title: '標準大盤象棋',
+    short: '大盤象棋',
+    desc: '9×10 完整規則、30 秒倒數、將軍提示與快捷語音',
+    allowedCounts: [2],
+    defaultCount: 2,
+    modeTag: '2 人經典'
+  },
+  {
+    id: 'xiangqi_banqi',
+    category: 'xiangqi',
+    icon: '🎴',
+    title: '台灣暗棋',
+    short: '台灣暗棋',
+    desc: '4×8 半盤翻棋、兵吃帥、炮飛吃、連吃與 50 步判和',
+    allowedCounts: [2],
+    defaultCount: 2,
+    modeTag: '2 人暗棋'
+  },
+  {
+    id: 'xiangqi_mahjong',
+    category: 'xiangqi',
+    icon: '🀄',
+    title: '象棋麻將',
+    short: '象棋麻將',
+    desc: '32 顆洗牌摸打，固定 4 人桌不足自動補 AI',
+    allowedCounts: [4],
+    defaultCount: 4,
+    modeTag: '4 人補 AI'
+  },
+  {
+    id: 'xiangqi_jieqi',
+    category: 'xiangqi',
+    icon: '🎭',
+    title: '揭棋・盲棋大盤',
+    short: '揭棋盲棋',
+    desc: '暗子依原位行走落子翻開，刺激心理戰',
+    allowedCounts: [2],
+    defaultCount: 2,
+    modeTag: '2 人盲棋'
+  },
+  {
+    id: 'xiangqi_showdown',
+    category: 'xiangqi',
+    icon: '⚡',
+    title: '象棋三張比大',
+    short: '象棋三張',
+    desc: '2～4 人看牌跟注加注，將帥至尊 30 秒開牌',
+    allowedCounts: [2, 4],
+    defaultCount: 4,
+    modeTag: '2～4 人極速'
   }
 ];
 
@@ -766,7 +823,23 @@ async function pushFeed(code, text) {
   }
   const map = readLocalRooms();
   if (!map[code]) return;
-  map[code].feed = { latest: item };
+  map[code].feed = { ...(map[code].feed || {}), latest: item };
+  writeLocalRooms(map, code);
+}
+
+async function sendQuickChat(code, text) {
+  if (!code || !text) return;
+  const prof = getMyProfile();
+  const item = { text, sender: prof.nickname, avatar: prof.avatar, ts: Date.now() };
+  if (isUsingFirebase()) {
+    try {
+      await set(ref(db, `rooms/${code}/feed/chat`), item);
+      return;
+    } catch {}
+  }
+  const map = readLocalRooms();
+  if (!map[code]) return;
+  map[code].feed = { ...(map[code].feed || {}), chat: item };
   writeLocalRooms(map, code);
 }
 
@@ -1012,6 +1085,7 @@ export const roomService = {
   updateGameState,
   updateSeatProgress,
   pushFeed,
+  sendQuickChat,
   finishRoom,
   rematchRoom,
   ensureEntryFeePaid,

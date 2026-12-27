@@ -33,18 +33,18 @@
 
 .pvp-cat-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
 }
 
 .pvp-cat-btn {
   min-height: 44px;
-  padding: 0 6px;
+  padding: 0 3px;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.06);
   border: 1.5px solid rgba(255, 255, 255, 0.16);
   color: #e2e8f0;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 800;
   white-space: nowrap;
   overflow: hidden;

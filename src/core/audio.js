@@ -976,5 +976,24 @@ export const audio = {
     // 全服大獎跑馬燈輕巧提示音
     tone({ freq: 1174.66, dur: 0.09, type: 'sine', gain: 0.065 });
     tone({ freq: 1567.98, dur: 0.14, type: 'triangle', gain: 0.055, delay: 0.07 });
+  },
+
+  chessClack() {
+    // 象棋木頭落子啪嗒聲
+    tone({ freq: 265, endFreq: 102, dur: 0.065, type: 'triangle', gain: 0.2 });
+    noiseBurst({ dur: 0.022, gain: 0.1, cutoff: 2800 });
+  },
+
+  chessCapture() {
+    // 象棋吃子重擊木聲
+    tone({ freq: 175, endFreq: 55, dur: 0.1, type: 'sine', gain: 0.24 });
+    tone({ freq: 330, endFreq: 118, dur: 0.065, type: 'triangle', gain: 0.2, delay: 0.025 });
+    noiseBurst({ dur: 0.038, gain: 0.15, cutoff: 3400, delay: 0.02 });
+  },
+
+  chessCheck() {
+    // 🚨 將軍！警示鐘鑼聲
+    tone({ freq: 660, endFreq: 640, dur: 0.24, type: 'triangle', gain: 0.17 });
+    tone({ freq: 990, endFreq: 960, dur: 0.3, type: 'sine', gain: 0.12, delay: 0.08 });
   }
 };
