@@ -652,3 +652,58 @@
   font-weight: 900;
   box-shadow: 0 4px 14px rgba(127, 29, 29, 0.55);
 }
+
+/* ══ 60 FPS 真 3D 物理骰子 Canvas 舞台 ══ */
+.dz-canvas-slot {
+  width: 100%;
+  flex: 1 1 170px;
+  min-height: 152px;
+  max-height: 248px;
+  border-radius: 14px;
+  overflow: hidden;
+  position: relative;
+  touch-action: none;
+  flex-shrink: 0;
+}
+
+.dz-canvas-slot.compact {
+  flex: 0 0 132px;
+  min-height: 120px;
+  max-height: 140px;
+}
+
+.dz-canvas-stage {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+.m25-duel-canvas-slot {
+  width: 100%;
+  height: 142px;
+  border-radius: 12px;
+  overflow: hidden;
+  margin: 4px 0;
+  touch-action: none;
+}
+
+.m25-dice3d-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.28s ease;
+}
+
+.m25-dice3d-overlay.fade-out {
+  opacity: 0;
+}
+
+.m25-dice3d-overlay .dz-canvas-stage {
+  width: min(86vw, 320px);
+  height: 220px;
+}

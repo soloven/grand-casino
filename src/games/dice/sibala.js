@@ -5,7 +5,7 @@ import { onlineService } from '../../core/onlineService.js';
 import { roomService, AI_BACKFILL_POOL } from '../../core/roomService.js';
 import { fmt, showToast } from '../../core/ui.js';
 import { rollDice, evalSibala, compareSibala } from './diceRules.js';
-import { DICE_QUICK_CHATS, renderDieHtml, renderRoosterBowlHtml, renderQuickChatBar, showDiceBubble } from './diceVisual.js';
+import { DICE_QUICK_CHATS, mountDiceStage, renderQuickChatBar, showDiceBubble } from './diceVisual.js';
 
 const arr = (v) => (Array.isArray(v) ? v : []);
 const obj = (v) => (v && typeof v === 'object' ? v : {});
@@ -20,12 +20,13 @@ function makeSibalaState(order, roundNum = 1, activeUids = null) {
     roundNum,
     turnIdx: 0,
     phase: 'roll', // 'roll' | 'ended'
-    results: {}, // { [uid]: { dice, eval } }
+    results: {},
     bowlDice: [1, 4, 4, 6],
+    rollSeq: 0,
     rolling: false,
     winnerUids: [],
     isTieBreak: Boolean(activeUids && activeUids.length < order.length),
-    log: '公雞碗就緒！輪流丟進 4 顆紅黑骰比點數！'
+    log: '滑動甩進公雞碗，或點按鈕擲 4 顆紅黑骰！'
   };
 }
 
@@ -51,6 +52,20 @@ export function mountSibala(container, opts = {}) {
   let lastActionIds = {};
   let settledRound = -1;
   let lastChatTs = 0;
+  let lastRollSeq = -1;
+
+  // 持久化 3 區外殼（避免重繪破壞 60 FPS 3D Canvas）
+  container.innerHTML = `
+    <div class="dz-arena" id="sb-arena">
+      <div id="sb-top-slot" style="display:flex;flex-direction:column;gap:5px;flex-shrink:0;"></div>
+      <div class="dz-canvas-slot" id="sb-canvas-slot"></div>
+      <div id="sb-bot-slot" style="display:flex;flex-direction:column;gap:5px;flex-shrink:0;"></div>
+    </div>
+  `;
+  const arenaEl = container.querySelector('#sb-arena');
+  const topSlot = container.querySelector('#sb-top-slot');
+  const canvasSlot = container.querySelector('#sb-canvas-slot');
+  const botSlot = container.querySelector('#sb-bot-slot');
 
   const isHost = () => (mode === 'solo' ? true : curRoom?.hostUid === myUid);
   const getGs = () => (mode === 'solo' ? soloGs : curRoom?.gameState);
@@ -67,6 +82,21 @@ export function mountSibala(container, opts = {}) {
     soloGs = makeSibalaState(soloSeats.map((s) => s.uid), 1);
   }
 
+  const stage = mountDiceStage(canvasSlot, {
+    scene: 'bowl',
+    count: 4,
+    dieSize: 21,
+    allowFlick: true,
+    hint: '🖐️ 滑動碗內甩骰 · 繞圈撞擊停定',
+    initialFaces: arr(getGs()?.bowlDice || [1, 4, 4, 6]),
+    onFlickThrow(gesture) {
+      const gs = getGs();
+      if (gs?.phase === 'roll' && arr(gs.activeUids)[gs.turnIdx] === myUid && !gs.rolling) {
+        dispatchThrow(gesture);
+      }
+    }
+  });
+
   const commit = async (nextGs) => {
     if (mode === 'solo') {
       soloGs = nextGs;
@@ -77,28 +107,41 @@ export function mountSibala(container, opts = {}) {
     await roomService.updateGameState(curRoom.code, nextGs, true);
   };
 
-  const doThrowFor = async (uid) => {
+  const doThrowFor = async (uid, gesture = null) => {
     const gs = getGs();
     if (!gs || gs.phase !== 'roll' || busy) return;
     const active = arr(gs.activeUids);
     if (active[gs.turnIdx] !== uid) return;
     busy = true;
-    audio.diceBowlRoll();
     const d = rollDice(4);
     const ev = evalSibala(d);
-    await commit({ ...gs, bowlDice: d, rolling: true, log: `${seatInfo(uid).nickname} 擲骰中…` });
+    const nextSeq = (gs.rollSeq || 0) + 1;
+    await commit({
+      ...gs,
+      bowlDice: d,
+      rollSeq: nextSeq,
+      rolling: true,
+      log: `${seatInfo(uid).nickname} 甩進公雞碗…`
+    });
+    lastRollSeq = nextSeq;
+    stage.throwDice(d, {
+      power: gesture?.power || 1.12,
+      dirX: gesture?.dirX || 0.4,
+      dirY: gesture?.dirY || -0.25
+    });
+
     rollTimer = window.setTimeout(async () => {
       if (!alive) { busy = false; return; }
       const g = getGs();
       if (!g) { busy = false; return; }
       if (!ev.valid) {
-        showDiceBubble(container, seatInfo(uid).nickname, '🔄 無面！免費再丟一次！');
+        showDiceBubble(arenaEl, seatInfo(uid).nickname, '🔄 無面！免費再丟一次！');
         await commit({ ...g, bowlDice: d, rolling: false, log: `${seatInfo(uid).nickname} 擲出【無面】！自動免費重丟` });
         busy = false;
         return;
       }
-      if (ev.points === 12) showDiceBubble(container, seatInfo(uid).nickname, '🥣 十八啦！！');
-      if (ev.leopard) showDiceBubble(container, seatInfo(uid).nickname, '💥 一色豹子通殺 ×2！');
+      if (ev.points === 12) showDiceBubble(arenaEl, seatInfo(uid).nickname, '🥣 十八啦！！');
+      if (ev.leopard) showDiceBubble(arenaEl, seatInfo(uid).nickname, '💥 一色豹子通殺 ×2！');
 
       const nextResults = { ...obj(g.results), [uid]: { dice: d, eval: ev } };
       const nextIdx = g.turnIdx + 1;
@@ -112,23 +155,19 @@ export function mountSibala(container, opts = {}) {
           log: `${seatInfo(uid).nickname} 擲出【${ev.label}】！輪到 ${seatInfo(active[nextIdx]).nickname}`
         });
       } else {
-        // 全員出點 → 比大小（若平手則加賽）
         let best = null;
         let winners = [];
         for (const u of active) {
           const rEv = nextResults[u].eval;
-          if (!best || compareSibala(rEv, best) > 0) {
-            best = rEv;
-            winners = [u];
-          } else if (compareSibala(rEv, best) === 0) {
-            winners.push(u);
-          }
+          if (!best || compareSibala(rEv, best) > 0) { best = rEv; winners = [u]; }
+          else if (compareSibala(rEv, best) === 0) winners.push(u);
         }
         if (winners.length > 1) {
           await commit({
             ...makeSibalaState(arr(g.order), g.roundNum, winners),
             bowlDice: d,
-            log: `⚔️ 平手（${best.label}）！平手者進入加賽重丟！`
+            rollSeq: nextSeq,
+            log: `⚔️ 平手（${best.label}）！加賽重丟！`
           });
         } else {
           await commit({
@@ -143,7 +182,7 @@ export function mountSibala(container, opts = {}) {
         }
       }
       busy = false;
-    }, 620);
+    }, 1050);
   };
 
   const scheduleAi = () => {
@@ -155,7 +194,7 @@ export function mountSibala(container, opts = {}) {
     if (!uid || !isAiUid(uid)) return;
     aiTimer = window.setTimeout(() => {
       if (alive && !busy) doThrowFor(uid);
-    }, 850);
+    }, 900);
   };
 
   const processActions = async () => {
@@ -163,23 +202,24 @@ export function mountSibala(container, opts = {}) {
     for (const [uid, act] of Object.entries(obj(curRoom.actions))) {
       if (!act?.id || lastActionIds[uid] === act.id) continue;
       lastActionIds[uid] = act.id;
-      if (act.type === 'throw') await doThrowFor(uid);
+      if (act.type === 'throw') await doThrowFor(uid, act.payload?.gesture);
     }
   };
 
-  const dispatchThrow = async () => {
-    if (mode === 'solo' || isHost()) await doThrowFor(myUid);
+  const dispatchThrow = async (gesture = null) => {
+    if (mode === 'solo' || isHost()) await doThrowFor(myUid, gesture);
     else {
       await roomService.submitPlayerAction(curRoom.code, {
         id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         type: 'throw',
+        payload: { gesture },
         ts: Date.now()
       });
     }
   };
 
   const render = () => {
-    if (!alive || !container) return;
+    if (!alive) return;
     const gs = getGs();
     if (!gs) return;
     const order = arr(gs.order);
@@ -187,6 +227,14 @@ export function mountSibala(container, opts = {}) {
     const curUid = active[gs.turnIdx];
     const myTurn = gs.phase === 'roll' && curUid === myUid && !gs.rolling;
     const winnerUid = arr(gs.winnerUids)[0];
+
+    // 同步遠端 3D 碗公擲骰動畫
+    if ((gs.rollSeq || 0) > lastRollSeq && gs.rolling) {
+      lastRollSeq = gs.rollSeq;
+      stage.throwDice(arr(gs.bowlDice), { power: 1.12, dirX: 0.4, dirY: -0.25 });
+    } else if (!gs.rolling) {
+      stage.setFacesInstant(arr(gs.bowlDice));
+    }
 
     if (gs.phase === 'ended' && settledRound !== gs.roundNum) {
       settledRound = gs.roundNum;
@@ -217,72 +265,63 @@ export function mountSibala(container, opts = {}) {
       }
     }
 
-    const diceHtml = arr(gs.bowlDice).map((v) => renderDieHtml(v, { size: 'lg', shaking: gs.rolling })).join('');
-
-    container.innerHTML = `
-      <div class="dz-arena">
-        <div class="dz-topbar">
-          <div>
-            <div class="dz-hub-title" style="font-size:15px;">🥣 台灣十八啦（公雞碗）</div>
-            <div class="dz-hub-sub">${gs.isTieBreak ? '⚔️ 平手加賽' : `第 ${gs.roundNum} 局`} · 豹子通殺 ×2</div>
-          </div>
-          <button type="button" class="dz-icon-btn" id="sb-exit-btn">🚪</button>
+    topSlot.innerHTML = `
+      <div class="dz-topbar">
+        <div>
+          <div class="dz-hub-title" style="font-size:15px;">🥣 台灣十八啦（3D 公雞碗）</div>
+          <div class="dz-hub-sub">${gs.isTieBreak ? '⚔️ 平手加賽' : `第 ${gs.roundNum} 局`} · 豹子通殺 ×2</div>
         </div>
-
-        <div class="dz-seats-row">
-          ${order.map((uid) => {
-            const info = seatInfo(uid);
-            const r = obj(gs.results)[uid];
-            const isW = gs.phase === 'ended' && winnerUid === uid;
-            return `
-              <div class="dz-seat-pill ${curUid === uid && gs.phase === 'roll' ? 'active' : ''} ${uid === myUid ? 'me' : ''}">
-                <span class="dz-seat-name">${esc(info.avatar)} ${esc(info.nickname)} ${isW ? '👑' : ''}</span>
-                <span class="dz-seat-sub">${r?.eval?.label || (active.includes(uid) ? '待擲骰' : '旁觀')}</span>
-              </div>
-            `;
-          }).join('')}
-        </div>
-
-        <div class="dz-status-bar">
-          <span>${esc(gs.log || '')}</span>
-          <span class="dz-tag-pill">$${fmt(ante)}</span>
-        </div>
-
-        <div class="dz-stage-body">
-          ${renderRoosterBowlHtml(diceHtml, { rolling: gs.rolling })}
-          <div style="text-align:center;font-size:11.5px;color:#fde68a;font-weight:800;">
-            一色豹子 ×2 ＞ 十八啦(12) ＞ 11~4 ＞ BG(3) · 無面免費重擲
-          </div>
-        </div>
-
-        ${renderQuickChatBar('sb')}
-
-        <div class="dz-controls-box">
-          ${gs.phase === 'roll' ? `
-            <div class="dz-btn-row">
-              <button type="button" class="btn-gold" id="sb-throw-btn" ${myTurn ? '' : 'disabled'}>
-                ${myTurn ? '🥣 甩進公雞碗！（4骰）' : `等待 ${esc(seatInfo(curUid).nickname)} 擲骰…`}
-              </button>
+        <button type="button" class="dz-icon-btn" id="sb-exit-btn">🚪</button>
+      </div>
+      <div class="dz-seats-row">
+        ${order.map((uid) => {
+          const info = seatInfo(uid);
+          const r = obj(gs.results)[uid];
+          const isW = gs.phase === 'ended' && winnerUid === uid;
+          return `
+            <div class="dz-seat-pill ${curUid === uid && gs.phase === 'roll' ? 'active' : ''} ${uid === myUid ? 'me' : ''}">
+              <span class="dz-seat-name">${esc(info.avatar)} ${esc(info.nickname)} ${isW ? '👑' : ''}</span>
+              <span class="dz-seat-sub">${r?.eval?.label || (active.includes(uid) ? '待擲骰' : '旁觀')}</span>
             </div>
-          ` : `
-            <div class="dz-btn-row">
-              <button type="button" class="btn-dark" id="sb-leave-btn">🚪 離開</button>
-              ${mode === 'pvp' && isHost() && onFinish ? `<button type="button" class="btn-emerald" id="sb-podium-btn">🏆 頒獎台</button>` : ''}
-              ${isHost() ? `<button type="button" class="btn-gold" id="sb-next-btn">🔄 再來一碗</button>` : '<button type="button" class="btn-gold" disabled>等待房主…</button>'}
-            </div>
-          `}
-        </div>
+          `;
+        }).join('')}
+      </div>
+      <div class="dz-status-bar">
+        <span>${esc(gs.log || '')}</span>
+        <span class="dz-tag-pill">$${fmt(ante)}</span>
       </div>
     `;
 
-    container.querySelector('#sb-exit-btn')?.addEventListener('click', () => { audio.btn(); onLeave(); });
-    container.querySelector('#sb-leave-btn')?.addEventListener('click', () => { audio.btn(); onLeave(); });
-    container.querySelector('#sb-throw-btn')?.addEventListener('click', dispatchThrow);
-    container.querySelector('#sb-next-btn')?.addEventListener('click', async () => {
+    botSlot.innerHTML = `
+      <div style="text-align:center;font-size:10.5px;color:#fde68a;font-weight:800;">
+        一色豹子 ×2 ＞ 十八啦(12) ＞ 11~4 ＞ BG(3) · 無面免費重擲
+      </div>
+      ${renderQuickChatBar('sb')}
+      <div class="dz-controls-box">
+        ${gs.phase === 'roll' ? `
+          <div class="dz-btn-row">
+            <button type="button" class="btn-gold" id="sb-throw-btn" ${myTurn ? '' : 'disabled'}>
+              ${myTurn ? '🥣 甩進公雞碗！（或手滑碗內）' : `等待 ${esc(seatInfo(curUid).nickname)} 擲骰…`}
+            </button>
+          </div>
+        ` : `
+          <div class="dz-btn-row">
+            <button type="button" class="btn-dark" id="sb-leave-btn">🚪 離開</button>
+            ${mode === 'pvp' && isHost() && onFinish ? `<button type="button" class="btn-emerald" id="sb-podium-btn">🏆 頒獎台</button>` : ''}
+            ${isHost() ? `<button type="button" class="btn-gold" id="sb-next-btn">🔄 再來一碗</button>` : '<button type="button" class="btn-gold" disabled>等待房主…</button>'}
+          </div>
+        `}
+      </div>
+    `;
+
+    topSlot.querySelector('#sb-exit-btn')?.addEventListener('click', () => { audio.btn(); onLeave(); });
+    botSlot.querySelector('#sb-leave-btn')?.addEventListener('click', () => { audio.btn(); onLeave(); });
+    botSlot.querySelector('#sb-throw-btn')?.addEventListener('click', () => dispatchThrow(null));
+    botSlot.querySelector('#sb-next-btn')?.addEventListener('click', async () => {
       settledRound = -1;
       await commit(makeSibalaState(order, (gs.roundNum || 1) + 1));
     });
-    container.querySelector('#sb-podium-btn')?.addEventListener('click', () => {
+    botSlot.querySelector('#sb-podium-btn')?.addEventListener('click', () => {
       const rankings = order.map((uid) => {
         const info = seatInfo(uid);
         const ev = obj(gs.results)[uid]?.eval;
@@ -290,12 +329,12 @@ export function mountSibala(container, opts = {}) {
       });
       onFinish?.(rankings);
     });
-    container.querySelectorAll('[data-dz-chat]').forEach((b) => {
+    botSlot.querySelectorAll('[data-dz-chat]').forEach((b) => {
       b.addEventListener('click', () => {
         const text = DICE_QUICK_CHATS[Number(b.dataset.dzChat)];
         const prof = onlineService.getState().profile;
         audio.btn();
-        showDiceBubble(container, prof?.nickname || '你', text);
+        showDiceBubble(arenaEl, prof?.nickname || '你', text);
         if (mode === 'pvp') roomService.sendQuickChat(curRoom.code, text);
       });
     });
@@ -312,7 +351,7 @@ export function mountSibala(container, opts = {}) {
       const chat = nextRoom.feed?.chat;
       if (chat && chat.ts > prevTs) {
         lastChatTs = chat.ts;
-        showDiceBubble(container, chat.sender, chat.text);
+        showDiceBubble(arenaEl, chat.sender, chat.text);
       }
       render();
       processActions();
@@ -322,6 +361,7 @@ export function mountSibala(container, opts = {}) {
       alive = false;
       if (aiTimer) window.clearTimeout(aiTimer);
       if (rollTimer) window.clearTimeout(rollTimer);
+      stage.destroy();
     }
   };
 }

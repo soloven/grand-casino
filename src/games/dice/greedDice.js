@@ -5,7 +5,7 @@ import { onlineService } from '../../core/onlineService.js';
 import { roomService, AI_BACKFILL_POOL } from '../../core/roomService.js';
 import { fmt, showToast } from '../../core/ui.js';
 import { rollDice, scoreFarkleSelection, hasAnyFarkleScore, aiPickFarkleStep } from './diceRules.js';
-import { DICE_QUICK_CHATS, renderDieHtml, renderQuickChatBar, showDiceBubble } from './diceVisual.js';
+import { DICE_QUICK_CHATS, mountDiceStage, renderQuickChatBar, showDiceBubble } from './diceVisual.js';
 
 const TARGET = 2000;
 const arr = (v) => (Array.isArray(v) ? v : []);
@@ -22,11 +22,12 @@ function makeGreedState(order) {
     scores,
     turnIdx: 0,
     roundNum: 1,
+    rollSeq: 1,
     dice: firstRoll,
     turnScore: 0,
     phase: hasAnyFarkleScore(firstRoll) ? 'pick' : 'bust',
     winnerUid: null,
-    log: hasAnyFarkleScore(firstRoll) ? '點擊勾選得分骰後，見好就收或繼續拚！' : '💥 開局就貪心爆掉！換下一家'
+    log: hasAnyFarkleScore(firstRoll) ? '點選 3D 得分骰，見好就收或上滑繼續拚！' : '💥 開局爆掉！換下一家'
   };
 }
 
@@ -52,6 +53,19 @@ export function mountGreedDice(container, opts = {}) {
   let lastActionIds = {};
   let settled = false;
   let lastChatTs = 0;
+  let lastRollSeq = -1;
+
+  container.innerHTML = `
+    <div class="dz-arena" id="gd-arena">
+      <div id="gd-top-slot" style="flex-shrink:0;display:flex;flex-direction:column;gap:4px;"></div>
+      <div class="dz-canvas-slot" id="gd-canvas-slot"></div>
+      <div id="gd-bot-slot" style="flex-shrink:0;display:flex;flex-direction:column;gap:4px;"></div>
+    </div>
+  `;
+  const arenaEl = container.querySelector('#gd-arena');
+  const topSlot = container.querySelector('#gd-top-slot');
+  const canvasSlot = container.querySelector('#gd-canvas-slot');
+  const botSlot = container.querySelector('#gd-bot-slot');
 
   const isHost = () => (mode === 'solo' ? true : curRoom?.hostUid === myUid);
   const getGs = () => (mode === 'solo' ? soloGs : curRoom?.gameState);
@@ -68,14 +82,33 @@ export function mountGreedDice(container, opts = {}) {
     soloGs = makeGreedState(soloSeats.map((s) => s.uid));
   }
 
+  const stage = mountDiceStage(canvasSlot, {
+    scene: 'felt',
+    count: 6,
+    dieSize: 17.5,
+    interactiveDice: true,
+    allowFlick: true,
+    hint: '點擊 3D 骰子選分 · 滑動甩出繼續拚！',
+    initialFaces: arr(getGs()?.dice || [1, 2, 3, 4, 5, 6]),
+    onDieTap(idx) {
+      const gs = getGs();
+      if (!gs || gs.phase !== 'pick' || arr(gs.order)[gs.turnIdx] !== myUid) return;
+      if (selSet.has(idx)) selSet.delete(idx);
+      else selSet.add(idx);
+      audio.btn();
+      render();
+    },
+    onFlickThrow() {
+      const gs = getGs();
+      if (gs?.phase === 'pick' && arr(gs.order)[gs.turnIdx] === myUid && selSet.size > 0) {
+        dispatchStep(false);
+      }
+    }
+  });
+
   const commit = async (nextGs) => {
     selSet.clear();
-    if (mode === 'solo') {
-      soloGs = nextGs;
-      render();
-      scheduleAi();
-      return;
-    }
+    if (mode === 'solo') { soloGs = nextGs; render(); scheduleAi(); return; }
     await roomService.updateGameState(curRoom.code, nextGs, true);
   };
 
@@ -97,11 +130,11 @@ export function mountGreedDice(container, opts = {}) {
     }
     const fresh = rollDice(6);
     const ok = hasAnyFarkleScore(fresh);
-    audio.diceCupShake();
     await commit({
       ...gs,
       turnIdx: nextIdx,
       roundNum: nextRound,
+      rollSeq: (gs.rollSeq || 1) + 1,
       dice: fresh,
       turnScore: 0,
       phase: ok ? 'pick' : 'bust',
@@ -127,16 +160,16 @@ export function mountGreedDice(container, opts = {}) {
     const remainCount = dice.length - indices.length;
     const hotDice = remainCount === 0;
     const nextDice = rollDice(hotDice ? 6 : remainCount);
-    audio.diceCupShake();
-    if (hotDice) showDiceBubble(container, seatInfo(uid).nickname, '✨ HOT DICE！6 顆全重擲！');
+    if (hotDice) showDiceBubble(arenaEl, seatInfo(uid).nickname, '✨ HOT DICE！6 顆全重擲！');
     if (!hasAnyFarkleScore(nextDice)) {
       audio.lose();
-      showDiceBubble(container, seatInfo(uid).nickname, '😱 爆掉啦！本回合歸零');
-      await commit({ ...gs, dice: nextDice, turnScore: 0, phase: 'bust', log: `💥 ${seatInfo(uid).nickname} 貪心爆掉！失去 ${newTurn} 分` });
+      showDiceBubble(arenaEl, seatInfo(uid).nickname, '😱 爆掉啦！本回合歸零');
+      await commit({ ...gs, rollSeq: (gs.rollSeq || 1) + 1, dice: nextDice, turnScore: 0, phase: 'bust', log: `💥 ${seatInfo(uid).nickname} 貪心爆掉！失去 ${newTurn} 分` });
       return;
     }
     await commit({
       ...gs,
+      rollSeq: (gs.rollSeq || 1) + 1,
       dice: nextDice,
       turnScore: newTurn,
       phase: 'pick',
@@ -151,9 +184,7 @@ export function mountGreedDice(container, opts = {}) {
     if (!gs || gs.phase === 'ended') return;
     const uid = arr(gs.order)[gs.turnIdx];
     if (gs.phase === 'bust') {
-      aiTimer = window.setTimeout(() => {
-        if (alive && getGs()?.phase === 'bust') passNextTurn(getGs(), '輪到下一位擲骰');
-      }, 950);
+      aiTimer = window.setTimeout(() => { if (alive && getGs()?.phase === 'bust') passNextTurn(getGs(), '輪到下一位擲骰'); }, 1000);
       return;
     }
     if (uid && isAiUid(uid) && gs.phase === 'pick') {
@@ -166,7 +197,7 @@ export function mountGreedDice(container, opts = {}) {
           const dec = aiPickFarkleStep(arr(g.dice), g.turnScore || 0, Number(obj(g.scores)[uid]) || 0, TARGET);
           await applyStep(uid, dec.indices, dec.bank);
         } finally { busy = false; }
-      }, 900);
+      }, 950);
     }
   };
 
@@ -198,7 +229,7 @@ export function mountGreedDice(container, opts = {}) {
   };
 
   const render = () => {
-    if (!alive || !container) return;
+    if (!alive) return;
     const gs = getGs();
     if (!gs) return;
     const order = arr(gs.order);
@@ -206,7 +237,13 @@ export function mountGreedDice(container, opts = {}) {
     const myTurn = gs.phase === 'pick' && curUid === myUid;
     const dice = arr(gs.dice);
     const selVals = [...selSet].map((i) => dice[i]);
-    const preview = selVals.length ? scoreFarkleSelection(selVals) : { valid: false, score: 0, label: '請點選得分骰（1/5/三條/順子/三對）' };
+    const preview = selVals.length ? scoreFarkleSelection(selVals) : { valid: false, score: 0, label: '點選 3D 得分骰（1/5/三條/順子/三對）' };
+
+    if ((gs.rollSeq || 0) !== lastRollSeq) {
+      lastRollSeq = gs.rollSeq || 0;
+      stage.throwDice(dice, { power: 1.1, dirY: -0.25 });
+    }
+    stage.setFacesInstant(dice, { selectedSet: selSet });
 
     if (gs.phase === 'ended' && !settled) {
       settled = true;
@@ -228,99 +265,69 @@ export function mountGreedDice(container, opts = {}) {
       }
     }
 
-    container.innerHTML = `
-      <div class="dz-arena">
-        <div class="dz-topbar">
-          <div>
-            <div class="dz-hub-title" style="font-size:15px;">🔥 貪心骰子（Farkle）</div>
-            <div class="dz-hub-sub">先達 ${fmt(TARGET)} 分或 5 輪 · 第 ${gs.roundNum}/5 輪</div>
-          </div>
-          <button type="button" class="dz-icon-btn" id="gd-exit-btn">🚪</button>
+    topSlot.innerHTML = `
+      <div class="dz-topbar">
+        <div>
+          <div class="dz-hub-title" style="font-size:15px;">🔥 貪心骰子（6 顆 3D 物理）</div>
+          <div class="dz-hub-sub">先達 ${fmt(TARGET)} 分或 5 輪 · 第 ${gs.roundNum}/5 輪</div>
         </div>
-
-        <div class="dz-seats-row">
-          ${order.map((uid) => {
-            const info = seatInfo(uid);
-            return `
-              <div class="dz-seat-pill ${curUid === uid && gs.phase !== 'ended' ? 'active' : ''} ${uid === myUid ? 'me' : ''}">
-                <span class="dz-seat-name">${esc(info.avatar)} ${esc(info.nickname)} ${gs.winnerUid === uid ? '👑' : ''}</span>
-                <span class="dz-seat-sub">${fmt(obj(gs.scores)[uid] || 0)} 分</span>
-              </div>
-            `;
-          }).join('')}
-        </div>
-
-        <div class="dz-status-bar">
-          <span>${esc(gs.log || '')}</span>
-          <span class="dz-tag-pill">暫存 ${fmt(gs.turnScore || 0)}</span>
-        </div>
-
-        <div class="dz-stage-body">
-          <div style="text-align:center;font-size:12px;font-weight:900;color:${preview.valid ? '#6ee7b7' : '#fde68a'};">
-            ${esc(preview.label)}
-          </div>
-          <div class="dz-dice-tray">
-            ${dice.map((v, i) => `
-              <button type="button" class="dz-dice-btn" data-gd-idx="${i}" ${myTurn ? '' : 'disabled'}>
-                ${renderDieHtml(v, { size: 'lg', selected: selSet.has(i) })}
-              </button>
-            `).join('')}
-          </div>
-          <div style="text-align:center;font-size:10px;color:#fecdd3;font-weight:700;">
-            1=100 · 5=50 · 三條=點×100（111=1000）· 1~6順=1500 · 三對=750
-          </div>
-        </div>
-
-        ${renderQuickChatBar('gd')}
-
-        <div class="dz-controls-box">
-          ${gs.phase !== 'ended' ? `
-            <div class="dz-btn-row">
-              <button type="button" class="btn-emerald" id="gd-bank-btn" ${myTurn && preview.valid ? '' : 'disabled'}>💰 見好就收 (+${(gs.turnScore || 0) + preview.score})</button>
-              <button type="button" class="btn-crimson" id="gd-push-btn" ${myTurn && preview.valid ? '' : 'disabled'}>🔥 繼續拚 (${dice.length - selSet.size === 0 ? 'HOT 6' : `${dice.length - selSet.size}骰`})</button>
+        <button type="button" class="dz-icon-btn" id="gd-exit-btn">🚪</button>
+      </div>
+      <div class="dz-seats-row">
+        ${order.map((uid) => {
+          const info = seatInfo(uid);
+          return `
+            <div class="dz-seat-pill ${curUid === uid && gs.phase !== 'ended' ? 'active' : ''} ${uid === myUid ? 'me' : ''}">
+              <span class="dz-seat-name">${esc(info.avatar)} ${esc(info.nickname)} ${gs.winnerUid === uid ? '👑' : ''}</span>
+              <span class="dz-seat-sub">${fmt(obj(gs.scores)[uid] || 0)} 分</span>
             </div>
-          ` : `
-            <div class="dz-btn-row">
-              <button type="button" class="btn-dark" id="gd-leave-btn">🚪 離開</button>
-              ${mode === 'pvp' && isHost() && onFinish ? `<button type="button" class="btn-emerald" id="gd-podium-btn">🏆 頒獎台</button>` : ''}
-              ${isHost() ? `<button type="button" class="btn-gold" id="gd-next-btn">🔄 再戰一場</button>` : '<button type="button" class="btn-gold" disabled>等待房主…</button>'}
-            </div>
-          `}
-        </div>
+          `;
+        }).join('')}
+      </div>
+      <div class="dz-status-bar">
+        <span>${esc(gs.log || '')}</span>
+        <span class="dz-tag-pill">暫存 ${fmt(gs.turnScore || 0)}</span>
+      </div>
+      <div style="text-align:center;font-size:11.5px;font-weight:900;color:${preview.valid ? '#6ee7b7' : '#fde68a'};">${esc(preview.label)}</div>
+    `;
+
+    botSlot.innerHTML = `
+      <div style="text-align:center;font-size:10px;color:#fecdd3;font-weight:700;">1=100 · 5=50 · 三條=點×100（111=1000）· 1~6順=1500 · 三對=750</div>
+      ${renderQuickChatBar('gd')}
+      <div class="dz-controls-box">
+        ${gs.phase !== 'ended' ? `
+          <div class="dz-btn-row">
+            <button type="button" class="btn-emerald" id="gd-bank-btn" ${myTurn && preview.valid ? '' : 'disabled'}>💰 見好就收 (+${(gs.turnScore || 0) + preview.score})</button>
+            <button type="button" class="btn-crimson" id="gd-push-btn" ${myTurn && preview.valid ? '' : 'disabled'}>🔥 繼續拚 (${dice.length - selSet.size === 0 ? 'HOT 6' : `${dice.length - selSet.size}骰`})</button>
+          </div>
+        ` : `
+          <div class="dz-btn-row">
+            <button type="button" class="btn-dark" id="gd-leave-btn">🚪 離開</button>
+            ${mode === 'pvp' && isHost() && onFinish ? `<button type="button" class="btn-emerald" id="gd-podium-btn">🏆 頒獎台</button>` : ''}
+            ${isHost() ? `<button type="button" class="btn-gold" id="gd-next-btn">🔄 再戰一場</button>` : '<button type="button" class="btn-gold" disabled>等待房主…</button>'}
+          </div>
+        `}
       </div>
     `;
 
-    container.querySelector('#gd-exit-btn')?.addEventListener('click', () => { audio.btn(); onLeave(); });
-    container.querySelector('#gd-leave-btn')?.addEventListener('click', () => { audio.btn(); onLeave(); });
-    container.querySelectorAll('[data-gd-idx]').forEach((b) => {
-      b.addEventListener('click', () => {
-        if (!myTurn) return;
-        const i = Number(b.dataset.gdIdx);
-        if (selSet.has(i)) selSet.delete(i);
-        else selSet.add(i);
-        audio.btn();
-        render();
-      });
-    });
-    container.querySelector('#gd-bank-btn')?.addEventListener('click', () => dispatchStep(true));
-    container.querySelector('#gd-push-btn')?.addEventListener('click', () => dispatchStep(false));
-    container.querySelector('#gd-next-btn')?.addEventListener('click', async () => {
-      settled = false;
-      await commit(makeGreedState(order));
-    });
-    container.querySelector('#gd-podium-btn')?.addEventListener('click', () => {
+    topSlot.querySelector('#gd-exit-btn')?.addEventListener('click', () => { audio.btn(); onLeave(); });
+    botSlot.querySelector('#gd-leave-btn')?.addEventListener('click', () => { audio.btn(); onLeave(); });
+    botSlot.querySelector('#gd-bank-btn')?.addEventListener('click', () => dispatchStep(true));
+    botSlot.querySelector('#gd-push-btn')?.addEventListener('click', () => dispatchStep(false));
+    botSlot.querySelector('#gd-next-btn')?.addEventListener('click', async () => { settled = false; await commit(makeGreedState(order)); });
+    botSlot.querySelector('#gd-podium-btn')?.addEventListener('click', () => {
       const rankings = order.map((uid) => {
         const info = seatInfo(uid);
         return { uid, nickname: info.nickname, avatar: info.avatar, isAI: Boolean(info.isAI), score: Number(obj(gs.scores)[uid]) || 0, extra: `${fmt(obj(gs.scores)[uid] || 0)} 分` };
       });
       onFinish?.(rankings);
     });
-    container.querySelectorAll('[data-dz-chat]').forEach((b) => {
+    botSlot.querySelectorAll('[data-dz-chat]').forEach((b) => {
       b.addEventListener('click', () => {
         const text = DICE_QUICK_CHATS[Number(b.dataset.dzChat)];
         const prof = onlineService.getState().profile;
         audio.btn();
-        showDiceBubble(container, prof?.nickname || '你', text);
+        showDiceBubble(arenaEl, prof?.nickname || '你', text);
         if (mode === 'pvp') roomService.sendQuickChat(curRoom.code, text);
       });
     });
@@ -337,7 +344,7 @@ export function mountGreedDice(container, opts = {}) {
       const chat = nextRoom.feed?.chat;
       if (chat && chat.ts > prevTs) {
         lastChatTs = chat.ts;
-        showDiceBubble(container, chat.sender, chat.text);
+        showDiceBubble(arenaEl, chat.sender, chat.text);
       }
       render();
       processActions();
@@ -346,6 +353,7 @@ export function mountGreedDice(container, opts = {}) {
     unmount() {
       alive = false;
       if (aiTimer) window.clearTimeout(aiTimer);
+      stage.destroy();
     }
   };
 }

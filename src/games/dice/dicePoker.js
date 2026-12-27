@@ -5,37 +5,38 @@ import { onlineService } from '../../core/onlineService.js';
 import { roomService, AI_BACKFILL_POOL } from '../../core/roomService.js';
 import { fmt, showToast } from '../../core/ui.js';
 import { rollDice, evalDicePoker, compareDicePoker, aiPickPokerLocks } from './diceRules.js';
-import { DICE_QUICK_CHATS, renderDieHtml, renderQuickChatBar, showDiceBubble } from './diceVisual.js';
+import { DICE_QUICK_CHATS, renderDieHtml, mountDiceStage, renderQuickChatBar, showDiceBubble } from './diceVisual.js';
 
 const arr = (v) => (Array.isArray(v) ? v : []);
 const obj = (v) => (v && typeof v === 'object' ? v : {});
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-function makePokerState(order, roundNum = 1) {
+function makePokerState(order, roundNum = 1, rollSeq = 1) {
   const hands = {};
   const rerolls = {};
-  const lockedDone = {};
+  const done = {};
   order.forEach((uid) => {
     hands[uid] = rollDice(5);
     rerolls[uid] = 2;
-    lockedDone[uid] = false;
+    done[uid] = false;
   });
   return {
     game: 'dice_poker',
     order,
     roundNum,
+    rollSeq,
     hands,
     rerolls,
-    done: lockedDone,
-    phase: 'roll', // 'roll' | 'showdown'
+    done,
+    phase: 'roll',
     winnerUid: null,
-    log: '點擊骰子鎖定 🔒，最多可免費重搖 2 次！'
+    log: '點擊 3D 骰子鎖定 🔒，上滑或按重搖最多 2 次！'
   };
 }
 
 export function createInitialDicePokerState(room) {
   const seats = roomService.getSeatsArray(room).filter(Boolean).slice(0, 4);
-  return makePokerState(seats.map((s) => s.uid), 1);
+  return makePokerState(seats.map((s) => s.uid), 1, 1);
 }
 
 export function mountDicePoker(container, opts = {}) {
@@ -54,6 +55,19 @@ export function mountDicePoker(container, opts = {}) {
   let lastActionIds = {};
   let settledRound = -1;
   let lastChatTs = 0;
+  let lastRollSeq = -1;
+
+  container.innerHTML = `
+    <div class="dz-arena" id="dp-arena">
+      <div id="dp-top-slot" style="flex-shrink:0;display:flex;flex-direction:column;gap:4px;"></div>
+      <div class="dz-canvas-slot" id="dp-canvas-slot"></div>
+      <div id="dp-bot-slot" style="flex-shrink:0;display:flex;flex-direction:column;gap:4px;"></div>
+    </div>
+  `;
+  const arenaEl = container.querySelector('#dp-arena');
+  const topSlot = container.querySelector('#dp-top-slot');
+  const canvasSlot = container.querySelector('#dp-canvas-slot');
+  const botSlot = container.querySelector('#dp-bot-slot');
 
   const isHost = () => (mode === 'solo' ? true : curRoom?.hostUid === myUid);
   const getGs = () => (mode === 'solo' ? soloGs : curRoom?.gameState);
@@ -66,16 +80,34 @@ export function mountDicePoker(container, opts = {}) {
       { uid: 'solo_player', nickname: prof?.nickname || '你', avatar: prof?.avatar || '😎', isAI: false },
       ...AI_BACKFILL_POOL.slice(0, 3).map((a) => ({ uid: a.id, nickname: a.nickname, avatar: a.avatar, isAI: true }))
     ];
-    soloGs = makePokerState(soloSeats.map((s) => s.uid), 1);
-    audio.diceCupShake();
+    soloGs = makePokerState(soloSeats.map((s) => s.uid), 1, 1);
   }
 
-  const commit = async (nextGs) => {
-    if (mode === 'solo') {
-      soloGs = nextGs;
+  const stage = mountDiceStage(canvasSlot, {
+    scene: 'felt',
+    count: 5,
+    dieSize: 19,
+    interactiveDice: true,
+    allowFlick: true,
+    hint: '點骰鎖定 🔒 · 滑動甩出重搖未鎖定骰',
+    initialFaces: arr(obj(getGs()?.hands)[myUid] || [1, 2, 3, 4, 5]),
+    onDieTap(idx) {
+      const gs = getGs();
+      if (!gs || gs.phase === 'showdown' || obj(gs.done)[myUid]) return;
+      locks[idx] = !locks[idx];
+      audio.btn();
       render();
-      return;
+    },
+    onFlickThrow() {
+      const gs = getGs();
+      if (gs && gs.phase === 'roll' && !obj(gs.done)[myUid] && (Number(obj(gs.rerolls)[myUid]) || 0) > 0) {
+        dispatchReroll();
+      }
     }
+  });
+
+  const commit = async (nextGs) => {
+    if (mode === 'solo') { soloGs = nextGs; render(); return; }
     await roomService.updateGameState(curRoom.code, nextGs, true);
   };
 
@@ -83,7 +115,6 @@ export function mountDicePoker(container, opts = {}) {
     const order = arr(gs.order);
     const hands = { ...obj(gs.hands) };
     const done = { ...obj(gs.done) };
-    // 幫 AI 完成兩次重搖
     order.forEach((uid) => {
       if ((mode === 'solo' && uid !== myUid) || seatInfo(uid).isAI) {
         if (!done[uid]) {
@@ -108,14 +139,7 @@ export function mountDicePoker(container, opts = {}) {
       if (compareDicePoker(ev, bestEv) > 0) { bestEv = ev; bestUid = u; }
     });
     audio.diceCupLift();
-    await commit({
-      ...gs,
-      hands,
-      done,
-      phase: 'showdown',
-      winnerUid: bestUid,
-      log: `🏆 ${seatInfo(bestUid).nickname} 以【${bestEv.label}】奪冠！`
-    });
+    await commit({ ...gs, hands, done, phase: 'showdown', winnerUid: bestUid, log: `🏆 ${seatInfo(bestUid).nickname} 以【${bestEv.label}】奪冠！` });
   };
 
   const applyReroll = async (uid, lockArr) => {
@@ -125,13 +149,14 @@ export function mountDicePoker(container, opts = {}) {
     if (rem <= 0) return;
     const nextHand = arr(obj(gs.hands)[uid]).map((v, i) => (lockArr[i] ? v : rollDice(1)[0]));
     const nextRem = rem - 1;
-    audio.diceCupShake();
     const updated = {
       ...gs,
+      rollSeq: (gs.rollSeq || 1) + 1,
       hands: { ...obj(gs.hands), [uid]: nextHand },
       rerolls: { ...obj(gs.rerolls), [uid]: nextRem },
       done: { ...obj(gs.done), [uid]: nextRem === 0 }
     };
+    if (uid === myUid) stage.throwDice(nextHand, { lockedMask: lockArr, power: 1.05, dirY: -0.2 });
     if (nextRem === 0) await finishIfAllDone(updated);
     else await commit(updated);
   };
@@ -179,7 +204,7 @@ export function mountDicePoker(container, opts = {}) {
   };
 
   const render = () => {
-    if (!alive || !container) return;
+    if (!alive) return;
     const gs = getGs();
     if (!gs) return;
     const order = arr(gs.order);
@@ -188,6 +213,17 @@ export function mountDicePoker(container, opts = {}) {
     const myRem = Number(obj(gs.rerolls)[myUid]) || 0;
     const myDone = Boolean(obj(gs.done)[myUid]);
     const isShow = gs.phase === 'showdown';
+
+    if (myHand.length) {
+      if ((gs.rollSeq || 0) !== lastRollSeq) {
+        lastRollSeq = gs.rollSeq || 0;
+        stage.throwDice(myHand, { lockedMask: locks, power: 1.0, dirY: -0.2 });
+      }
+      stage.setFacesInstant(myHand, {
+        lockedMask: locks,
+        highlightFn: isShow && gs.winnerUid === myUid ? () => true : () => false
+      });
+    }
 
     if (isShow && settledRound !== gs.roundNum) {
       settledRound = gs.roundNum;
@@ -209,91 +245,63 @@ export function mountDicePoker(container, opts = {}) {
       }
     }
 
-    container.innerHTML = `
-      <div class="dz-arena">
-        <div class="dz-topbar">
-          <div>
-            <div class="dz-hub-title" style="font-size:15px;">⛵ 骰子梭哈（快艇對決）</div>
-            <div class="dz-hub-sub">剩餘重搖 ${myRem} 次 · 五條快艇最大</div>
-          </div>
-          <button type="button" class="dz-icon-btn" id="dp-exit-btn">🚪</button>
+    topSlot.innerHTML = `
+      <div class="dz-topbar">
+        <div>
+          <div class="dz-hub-title" style="font-size:15px;">⛵ 骰子梭哈（3D 鎖定重搖）</div>
+          <div class="dz-hub-sub">剩餘重搖 ${myRem} 次 · ${myEv.label}</div>
         </div>
-
-        <div class="dz-status-bar">
-          <span>${esc(gs.log || '')}</span>
-          <span class="dz-tag-pill">${myEv.label}</span>
-        </div>
-
-        <div class="dz-stage-body">
-          ${order.filter((u) => u !== myUid).map((uid) => {
-            const info = seatInfo(uid);
-            const h = arr(obj(gs.hands)[uid]);
-            const ev = isShow ? evalDicePoker(h) : null;
-            const isW = isShow && gs.winnerUid === uid;
-            return `
-              <div style="padding:7px;border-radius:11px;background:rgba(12,4,8,0.7);border:1.5px solid ${isW ? '#fde047' : 'rgba(255,255,255,0.14)'};display:flex;align-items:center;justify-content:space-between;gap:5px;">
-                <div style="min-width:0;">
-                  <div style="font-size:11.5px;font-weight:900;color:#fff;">${esc(info.avatar)} ${esc(info.nickname)} ${isW ? '👑' : ''}</div>
-                  <div style="font-size:9.5px;color:#fde68a;font-weight:800;">${isShow ? ev.label : (obj(gs.done)[uid] ? '✅ 已定牌' : '搖骰中…')}</div>
-                </div>
-                <div style="display:flex;gap:3px;">
-                  ${h.map((v) => renderDieHtml(v, { size: 'xs', hidden: !isShow, highlight: isW })).join('')}
-                </div>
-              </div>
-            `;
-          }).join('')}
-
-          <div style="text-align:center;margin-top:4px;">
-            <div style="font-size:11.5px;color:#fef08a;font-weight:900;margin-bottom:4px;">我的手骰（點擊 🔒 鎖定）· ${myEv.label}</div>
-            <div class="dz-dice-tray">
-              ${myHand.map((v, i) => `
-                <button type="button" class="dz-dice-btn" data-dp-idx="${i}" ${isShow || myDone ? 'disabled' : ''}>
-                  ${renderDieHtml(v, { size: 'lg', locked: locks[i], highlight: isShow && gs.winnerUid === myUid })}
-                </button>
-              `).join('')}
+        <button type="button" class="dz-icon-btn" id="dp-exit-btn">🚪</button>
+      </div>
+      <div class="dz-seats-row">
+        ${order.filter((u) => u !== myUid).map((uid) => {
+          const info = seatInfo(uid);
+          const h = arr(obj(gs.hands)[uid]);
+          const ev = isShow ? evalDicePoker(h) : null;
+          const isW = isShow && gs.winnerUid === uid;
+          return `
+            <div class="dz-seat-pill ${isW ? 'active' : ''}">
+              <span class="dz-seat-name">${esc(info.avatar)} ${esc(info.nickname)} ${isW ? '👑' : ''}</span>
+              <div style="display:flex;gap:1px;">${h.map((v) => renderDieHtml(v, { size: 'xs', hidden: !isShow, highlight: isW })).join('')}</div>
+              <span class="dz-seat-sub">${isShow ? ev.label : (obj(gs.done)[uid] ? '✅ 已定' : '搖骰中')}</span>
             </div>
-          </div>
-        </div>
-
-        ${renderQuickChatBar('dp')}
-
-        <div class="dz-controls-box">
-          ${!isShow ? `
-            <div class="dz-btn-row">
-              <button type="button" class="btn-gold" id="dp-reroll-btn" ${myDone || myRem <= 0 ? 'disabled' : ''}>🎲 重搖未鎖定 (${myRem})</button>
-              <button type="button" class="btn-emerald" id="dp-stand-btn" ${myDone ? 'disabled' : ''}>✅ 定牌開獎</button>
-            </div>
-          ` : `
-            <div class="dz-btn-row">
-              <button type="button" class="btn-dark" id="dp-leave-btn">🚪 離開</button>
-              ${mode === 'pvp' && isHost() && onFinish ? `<button type="button" class="btn-emerald" id="dp-podium-btn">🏆 頒獎台</button>` : ''}
-              ${isHost() ? `<button type="button" class="btn-gold" id="dp-next-btn">🔄 再比一局</button>` : '<button type="button" class="btn-gold" disabled>等待房主…</button>'}
-            </div>
-          `}
-        </div>
+          `;
+        }).join('')}
+      </div>
+      <div class="dz-status-bar">
+        <span>${esc(gs.log || '')}</span>
+        <span class="dz-tag-pill">${myEv.label}</span>
       </div>
     `;
 
-    container.querySelector('#dp-exit-btn')?.addEventListener('click', () => { audio.btn(); onLeave(); });
-    container.querySelector('#dp-leave-btn')?.addEventListener('click', () => { audio.btn(); onLeave(); });
-    container.querySelectorAll('[data-dp-idx]').forEach((b) => {
-      b.addEventListener('click', () => {
-        if (isShow || myDone) return;
-        const i = Number(b.dataset.dpIdx);
-        locks[i] = !locks[i];
-        audio.btn();
-        render();
-      });
-    });
-    container.querySelector('#dp-reroll-btn')?.addEventListener('click', dispatchReroll);
-    container.querySelector('#dp-stand-btn')?.addEventListener('click', dispatchStand);
-    container.querySelector('#dp-next-btn')?.addEventListener('click', async () => {
+    botSlot.innerHTML = `
+      ${renderQuickChatBar('dp')}
+      <div class="dz-controls-box">
+        ${!isShow ? `
+          <div class="dz-btn-row">
+            <button type="button" class="btn-gold" id="dp-reroll-btn" ${myDone || myRem <= 0 ? 'disabled' : ''}>🎲 重搖未鎖定 (${myRem})</button>
+            <button type="button" class="btn-emerald" id="dp-stand-btn" ${myDone ? 'disabled' : ''}>✅ 定牌開獎</button>
+          </div>
+        ` : `
+          <div class="dz-btn-row">
+            <button type="button" class="btn-dark" id="dp-leave-btn">🚪 離開</button>
+            ${mode === 'pvp' && isHost() && onFinish ? `<button type="button" class="btn-emerald" id="dp-podium-btn">🏆 頒獎台</button>` : ''}
+            ${isHost() ? `<button type="button" class="btn-gold" id="dp-next-btn">🔄 再比一局</button>` : '<button type="button" class="btn-gold" disabled>等待房主…</button>'}
+          </div>
+        `}
+      </div>
+    `;
+
+    topSlot.querySelector('#dp-exit-btn')?.addEventListener('click', () => { audio.btn(); onLeave(); });
+    botSlot.querySelector('#dp-leave-btn')?.addEventListener('click', () => { audio.btn(); onLeave(); });
+    botSlot.querySelector('#dp-reroll-btn')?.addEventListener('click', dispatchReroll);
+    botSlot.querySelector('#dp-stand-btn')?.addEventListener('click', dispatchStand);
+    botSlot.querySelector('#dp-next-btn')?.addEventListener('click', async () => {
       settledRound = -1;
       locks = [false, false, false, false, false];
-      audio.diceCupShake();
-      await commit(makePokerState(order, (gs.roundNum || 1) + 1));
+      await commit(makePokerState(order, (gs.roundNum || 1) + 1, (gs.rollSeq || 1) + 1));
     });
-    container.querySelector('#dp-podium-btn')?.addEventListener('click', () => {
+    botSlot.querySelector('#dp-podium-btn')?.addEventListener('click', () => {
       const rankings = order.map((uid) => {
         const info = seatInfo(uid);
         const ev = evalDicePoker(arr(obj(gs.hands)[uid]));
@@ -301,12 +309,12 @@ export function mountDicePoker(container, opts = {}) {
       });
       onFinish?.(rankings);
     });
-    container.querySelectorAll('[data-dz-chat]').forEach((b) => {
+    botSlot.querySelectorAll('[data-dz-chat]').forEach((b) => {
       b.addEventListener('click', () => {
         const text = DICE_QUICK_CHATS[Number(b.dataset.dzChat)];
         const prof = onlineService.getState().profile;
         audio.btn();
-        showDiceBubble(container, prof?.nickname || '你', text);
+        showDiceBubble(arenaEl, prof?.nickname || '你', text);
         if (mode === 'pvp') roomService.sendQuickChat(curRoom.code, text);
       });
     });
@@ -322,13 +330,11 @@ export function mountDicePoker(container, opts = {}) {
       const chat = nextRoom.feed?.chat;
       if (chat && chat.ts > prevTs) {
         lastChatTs = chat.ts;
-        showDiceBubble(container, chat.sender, chat.text);
+        showDiceBubble(arenaEl, chat.sender, chat.text);
       }
       render();
       processActions();
     },
-    unmount() {
-      alive = false;
-    }
+    unmount() { alive = false; stage.destroy(); }
   };
 }

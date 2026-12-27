@@ -20,6 +20,7 @@ import { lcdStage } from '../../core/lcdStage.js';
 import { onlineService } from '../../core/onlineService.js';
 import { openProfileModal } from '../../components/onlineModals.js';
 import { AI_BANKROLL_OPTIONS, getProfileByIndex } from '../../core/aiRoster.js';
+import { playTransientDiceOverlay } from '../dice/diceVisual.js';
 
 function esc(s) {
   return String(s ?? '')
@@ -1623,11 +1624,12 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
       } else {
         steps = 1 + Math.floor(Math.random() * 6);
       }
-      audio.diceRoll();
+      playTransientDiceOverlay(hostEl, [steps], { scene: 'felt' });
+      audio.diceHit({ material: 'felt', speed: 0.8 });
       showBanner(`${DICE_FACES[steps]} 擲出 ${steps} 點`, '出發！', '#fde047');
     }
     monopolySync.update((d) => { d.lastDice = steps; });
-    timers.setTimeout(() => hopMove('player', steps), 300);
+    timers.setTimeout(() => hopMove('player', steps), 780);
   }
 
   function runAiTurn(slotId = 'ai0') {

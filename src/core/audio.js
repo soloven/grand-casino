@@ -1022,5 +1022,57 @@ export const audio = {
       tone({ freq: f, endFreq: f * 0.88, dur: 0.048, type: 'sine', gain: g, delay: d });
       noiseBurst({ dur: 0.016, gain: g * 0.45, cutoff: 4800, delay: d });
     });
+  },
+
+  diceHit({ material = 'felt', speed = 0.6, kind = 'floor' } = {}) {
+    // 物理碰撞事件驅動音效（含節流、±8% 音高隨機抖動、撞擊速度音量曲線與微震動）
+    const now = performance.now();
+    const bucketKey = kind === 'dice' ? 'dice' : material;
+    if (!this._diceHitAt) this._diceHitAt = {};
+    if (now - (this._diceHitAt[bucketKey] || 0) < 26) return;
+    this._diceHitAt[bucketKey] = now;
+
+    const s = Math.max(0.04, Math.min(1.0, Number(speed) || 0.4));
+    const jitter = 0.92 + Math.random() * 0.16;
+
+    if (kind === 'dice' || material === 'ivory') {
+      const f = (1280 + Math.random() * 340) * jitter;
+      tone({ freq: f, endFreq: f * 0.62, dur: 0.034, type: 'triangle', gain: 0.11 * s });
+      noiseBurst({ dur: 0.018, gain: 0.075 * s, cutoff: 3600 * jitter });
+      if (s > 0.72) vibrate(10);
+      return;
+    }
+
+    if (material === 'ceramic') {
+      const f = (1780 + Math.random() * 680) * jitter;
+      tone({ freq: f, endFreq: f * 0.92, dur: 0.075, type: 'sine', gain: 0.12 * s });
+      tone({ freq: f * 1.42, endFreq: f * 1.25, dur: 0.042, type: 'triangle', gain: 0.055 * s });
+      noiseBurst({ dur: 0.014, gain: 0.055 * s, cutoff: 4600 * jitter });
+      if (s > 0.75) vibrate(12);
+      return;
+    }
+
+    if (material === 'cup') {
+      const f = (460 + Math.random() * 290) * jitter;
+      tone({ freq: f, endFreq: f * 0.56, dur: 0.042, type: 'triangle', gain: 0.12 * s });
+      noiseBurst({ dur: 0.028, gain: 0.08 * s, cutoff: 1950 * jitter });
+      if (s > 0.7) vibrate(11);
+      return;
+    }
+
+    if (material === 'dome') {
+      const f = (2050 + Math.random() * 680) * jitter;
+      tone({ freq: f, endFreq: f * 0.85, dur: 0.045, type: 'sine', gain: 0.095 * s });
+      noiseBurst({ dur: 0.016, gain: 0.06 * s, cutoff: 5200 * jitter });
+      if (s > 0.78) vibrate(12);
+      return;
+    }
+
+    // 絨布賭桌：低頻悶實落桌聲 ＋ 細微布面摩擦
+    const f = (155 + Math.random() * 38) * jitter;
+    tone({ freq: f, endFreq: f * 0.5, dur: 0.052, type: 'sine', gain: 0.15 * s });
+    tone({ freq: (320 + Math.random() * 90) * jitter, endFreq: 160, dur: 0.028, type: 'triangle', gain: 0.055 * s });
+    noiseBurst({ dur: 0.022, gain: 0.055 * s, cutoff: 1600 * jitter });
+    if (s > 0.82) vibrate(14);
   }
 };

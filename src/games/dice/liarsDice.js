@@ -15,6 +15,7 @@ import {
   DICE_QUICK_CHATS,
   renderDieHtml,
   renderCupHtml,
+  mountDiceStage,
   renderQuickChatBar,
   showDiceBubble
 } from './diceVisual.js';
@@ -22,10 +23,7 @@ import {
 const TURN_MS = 20000;
 const arr = (v) => (Array.isArray(v) ? v : []);
 const obj = (v) => (v && typeof v === 'object' ? v : {});
-
-function esc(s) {
-  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 function makeLiarDeal({ order, livesMap, onesWildInit, turnSeat, roundNum }) {
   const hands = {};
@@ -48,8 +46,8 @@ function makeLiarDeal({ order, livesMap, onesWildInit, turnSeat, roundNum }) {
       turnSeat,
       onesWildInit: Boolean(onesWildInit),
       onesWildActive: Boolean(onesWildInit),
-      prevBid: null, // { qty, face, seat, uid }
-      phase: 'shaking', // 'shaking' | 'bid' | 'reveal' | 'ended'
+      prevBid: null,
+      phase: 'shaking',
       diceCounts,
       totalDice,
       lives: { ...livesMap },
@@ -57,12 +55,9 @@ function makeLiarDeal({ order, livesMap, onesWildInit, turnSeat, roundNum }) {
       revealedHands: null,
       revealResult: null,
       deadline: Date.now() + TURN_MS,
-      log: '搖骰完畢！輪流喊點或按「🚨 抓！開盅！」'
+      log: '搖骰完畢！壓住骰盅左右搖 / 上滑掀一角偷看！'
     },
-    hostPrivate: {
-      hands,
-      processedActionIds: {}
-    }
+    hostPrivate: { hands, processedActionIds: {} }
   };
 }
 
@@ -92,9 +87,8 @@ export function mountLiarsDice(container, opts = {}) {
   let alive = true;
   let curRoom = opts.room || null;
   let myUid = opts.myUid || 'solo_player';
-  let holdPeek = false;
-  let keepPeek = true;
-  let elimMode = false; // 單局 / 扣命淘汰
+  let keepPeek = false; // 預設支援手指按住上滑掀盅偷看，亦可一鍵切換常駐顯示
+  let elimMode = false;
   let bidQty = 2;
   let bidFace = 3;
   let aiTimer = 0;
@@ -103,13 +97,26 @@ export function mountLiarsDice(container, opts = {}) {
   let busy = false;
   let lastChatTs = 0;
   let settledRound = -1;
+  let lastRoundShown = -1;
 
-  // 單機狀態
   let soloSeats = [];
   let soloGs = null;
   let soloPriv = null;
   let pvpPriv = null;
   let lastActionIds = {};
+
+  // 持久化 3 區外殼（確保 3D 搖盅與手指掀盅手勢流暢不中斷）
+  container.innerHTML = `
+    <div class="dz-arena" id="dz-liar-root">
+      <div id="liar-top-slot" style="display:flex;flex-direction:column;gap:5px;flex-shrink:0;"></div>
+      <div class="dz-canvas-slot" id="liar-canvas-slot"></div>
+      <div id="liar-bot-slot" style="display:flex;flex-direction:column;gap:5px;flex-shrink:0;"></div>
+    </div>
+  `;
+  const arenaEl = container.querySelector('#dz-liar-root');
+  const topSlot = container.querySelector('#liar-top-slot');
+  const canvasSlot = container.querySelector('#liar-canvas-slot');
+  const botSlot = container.querySelector('#liar-bot-slot');
 
   const isHost = () => (mode === 'solo' ? true : curRoom?.hostUid === myUid);
   const getGs = () => (mode === 'solo' ? soloGs : curRoom?.gameState);
@@ -142,7 +149,7 @@ export function mountLiarsDice(container, opts = {}) {
       soloGs.phase = 'bid';
       render();
       scheduleHostLoop();
-    }, 560);
+    }, 600);
   } else if (curRoom?.gameState) {
     if (curRoom.gameState._initPrivate && isHost()) {
       pvpPriv = curRoom.gameState._initPrivate;
@@ -156,6 +163,16 @@ export function mountLiarsDice(container, opts = {}) {
     }
     audio.diceCupShake();
   }
+
+  const stage = mountDiceStage(canvasSlot, {
+    scene: 'cup',
+    count: 5,
+    dieSize: 19,
+    keepPeek,
+    cupRevealed: false,
+    initialFaces: arr(obj(getGs()?.views)[myUid]).length ? arr(obj(getGs()?.views)[myUid]) : [1, 2, 3, 4, 5],
+    hint: '🖐️ 壓住左右搖盅 · 上滑掀一角偷看'
+  });
 
   const commit = async (nextGs, nextPriv) => {
     if (mode === 'solo') {
@@ -193,7 +210,7 @@ export function mountLiarsDice(container, opts = {}) {
     };
     audio.btn();
     if (quote) {
-      showDiceBubble(container, seatInfo(seat).nickname, quote);
+      showDiceBubble(arenaEl, seatInfo(seat).nickname, quote);
       if (mode === 'pvp') roomService.sendQuickChat(curRoom.code, quote);
     }
     await commit(nextGs, priv);
@@ -210,30 +227,16 @@ export function mountLiarsDice(container, opts = {}) {
     const callSuccess = actual < bidQtyVal;
     const loserSeat = callSuccess ? bidderSeat : callerSeat;
     const winnerSeat = callSuccess ? callerSeat : bidderSeat;
-    const loserUid = order[loserSeat];
     const nextLives = { ...obj(gs.lives) };
-    if (elimMode || (mode === 'pvp' && curRoom?.gameId === 'dice_liar' && false)) {
+    if (elimMode) {
+      const loserUid = order[loserSeat];
       nextLives[loserUid] = Math.max(0, (Number(nextLives[loserUid]) || 1) - 1);
     }
-
     const revealedHands = {};
     order.forEach((u) => { revealedHands[u] = arr(hands[u]); });
 
-    const revealResult = {
-      callerSeat,
-      bidderSeat,
-      winnerSeat,
-      loserSeat,
-      targetFace,
-      bidQty: bidQtyVal,
-      actual,
-      onesWild: gs.onesWildActive,
-      callSuccess
-    };
-
     audio.diceCupLift();
-    if (quote) showDiceBubble(container, seatInfo(callerSeat).nickname, quote);
-
+    if (quote) showDiceBubble(arenaEl, seatInfo(callerSeat).nickname, quote);
     const aliveSeats = order.filter((u) => (Number(nextLives[u]) || 0) > 0);
     const isGameOver = !elimMode || aliveSeats.length <= 1;
 
@@ -242,7 +245,17 @@ export function mountLiarsDice(container, opts = {}) {
       phase: isGameOver ? 'ended' : 'reveal',
       lives: nextLives,
       revealedHands,
-      revealResult,
+      revealResult: {
+        callerSeat,
+        bidderSeat,
+        winnerSeat,
+        loserSeat,
+        targetFace,
+        bidQty: bidQtyVal,
+        actual,
+        onesWild: gs.onesWildActive,
+        callSuccess
+      },
       log: `開盅！共有 ${actual} 個 ${targetFace}${gs.onesWildActive && targetFace !== 1 ? '（含萬能1）' : ''} → ${callSuccess ? '抓吹牛成功！' : '抓失敗！'}`
     }, priv);
   };
@@ -252,15 +265,12 @@ export function mountLiarsDice(container, opts = {}) {
     if (!gs) return;
     const order = arr(gs.order);
     const livesMap = { ...obj(gs.lives) };
-    if (!elimMode) {
-      order.forEach((u) => { livesMap[u] = 5; });
-    }
+    if (!elimMode) order.forEach((u) => { livesMap[u] = 5; });
     const nextTurn = gs.revealResult ? nextAliveSeat({ order, lives: livesMap }, gs.revealResult.loserSeat) : 0;
-    const nextWild = keepRule !== null ? keepRule : Boolean(gs.onesWildInit);
     const deal = makeLiarDeal({
       order,
       livesMap,
-      onesWildInit: nextWild,
+      onesWildInit: keepRule !== null ? keepRule : Boolean(gs.onesWildInit),
       turnSeat: nextTurn,
       roundNum: (gs.roundNum || 1) + 1
     });
@@ -274,9 +284,8 @@ export function mountLiarsDice(container, opts = {}) {
     const gs = getGs();
     const priv = getPriv();
     if (!gs || !priv) return;
-    const actions = obj(curRoom.actions);
     const processed = obj(priv.processedActionIds);
-    for (const [uid, act] of Object.entries(actions)) {
+    for (const [uid, act] of Object.entries(obj(curRoom.actions))) {
       if (!act?.id || processed[uid] === act.id || lastActionIds[uid] === act.id) continue;
       lastActionIds[uid] = act.id;
       const seat = arr(gs.order).indexOf(uid);
@@ -345,11 +354,8 @@ export function mountLiarsDice(container, opts = {}) {
         busy = true;
         try {
           const dec = aiDecideLiar(arr(obj(p.hands)[uid]), g.prevBid, g.totalDice, g.onesWildActive);
-          if (dec.action === 'call' && g.prevBid) {
-            await hostApplyCall(g, p, seat, dec.quote);
-          } else {
-            await hostApplyBid(g, p, seat, dec.qty, dec.face, dec.quote);
-          }
+          if (dec.action === 'call' && g.prevBid) await hostApplyCall(g, p, seat, dec.quote);
+          else await hostApplyBid(g, p, seat, dec.qty, dec.face, dec.quote);
         } finally { busy = false; }
       }, 950);
     } else {
@@ -373,7 +379,7 @@ export function mountLiarsDice(container, opts = {}) {
   };
 
   const render = () => {
-    if (!alive || !container) return;
+    if (!alive) return;
     const gs = getGs();
     if (!gs) return;
     const order = arr(gs.order);
@@ -382,15 +388,32 @@ export function mountLiarsDice(container, opts = {}) {
     const myTurn = gs.phase === 'bid' && gs.turnSeat === mySeat;
     const revealed = gs.phase === 'reveal' || gs.phase === 'ended';
     const remSec = Math.max(0, Math.ceil(((gs.deadline || Date.now()) - Date.now()) / 1000));
+    const res = gs.revealResult;
+    const wildActiveNow = gs.onesWildActive && (!res || res.targetFace !== 1);
 
-    // 自動調整最小合法喊點
+    // 同步 3D 骰盅內的 5 顆象牙白骰子與狀態
+    stage.setCupState({
+      revealed,
+      keepPeek,
+      shaking: gs.phase === 'shaking'
+    });
+    if (myDice.length) {
+      stage.setFacesInstant(myDice, {
+        highlightFn: revealed && res ? (v) => v === res.targetFace || (wildActiveNow && v === 1) : () => false,
+        dimFn: revealed && res ? (v) => v !== res.targetFace && !(wildActiveNow && v === 1) : () => false
+      });
+      if (gs.roundNum !== lastRoundShown) {
+        lastRoundShown = gs.roundNum;
+        if (gs.phase === 'shaking') stage.throwDice(myDice, { power: 1.0 });
+      }
+    }
+
     if (!isValidLiarBid(gs.prevBid, bidQty, bidFace, gs.totalDice)) {
       const min = nextMinLiarBid(gs.prevBid, gs.totalDice);
       bidQty = min.qty;
       bidFace = min.face;
     }
 
-    // 結算
     if (gs.phase === 'ended' && gs.revealResult && settledRound !== gs.roundNum) {
       settledRound = gs.roundNum;
       const rr = gs.revealResult;
@@ -420,170 +443,122 @@ export function mountLiarsDice(container, opts = {}) {
       }
     }
 
-    const res = gs.revealResult;
-    const wildActiveNow = gs.onesWildActive && (!res || res.targetFace !== 1);
-
     const oppSeats = order.map((_, s) => s).filter((s) => s !== mySeat);
     const canSubmitBid = myTurn && isValidLiarBid(gs.prevBid, bidQty, bidFace, gs.totalDice);
 
-    container.innerHTML = `
-      <div class="dz-arena" id="dz-liar-root">
-        <div class="dz-topbar">
-          <div>
-            <div class="dz-hub-title" style="font-size:15px;">🤥 吹牛（大話骰）</div>
-            <div class="dz-hub-sub">共 ${gs.totalDice} 顆骰 · ${gs.onesWildActive ? '⭐ 1點萬能(飛)' : '⚠️ 齋局(1不萬能)'} · ⏱ ${remSec}s</div>
-          </div>
-          <div class="dz-top-tools">
-            ${!gs.prevBid && isHost() && gs.phase === 'bid' ? `<button type="button" class="dz-icon-btn" id="liar-wild-btn" title="切換1點萬能">${gs.onesWildInit ? '飛' : '齋'}</button>` : ''}
-            <button type="button" class="dz-icon-btn" id="liar-exit-btn" aria-label="離開">🚪</button>
-          </div>
+    topSlot.innerHTML = `
+      <div class="dz-topbar">
+        <div>
+          <div class="dz-hub-title" style="font-size:15px;">🤥 吹牛（3D 搖盅掀看）</div>
+          <div class="dz-hub-sub" id="liar-sub-txt">共 ${gs.totalDice} 顆骰 · ${gs.onesWildActive ? '⭐ 1點萬能(飛)' : '⚠️ 齋局(1不萬能)'} · ⏱ ${remSec}s</div>
         </div>
-
-        <div class="dz-seats-row">
-          ${oppSeats.map((s) => {
-            const info = seatInfo(s);
-            const cnt = obj(gs.diceCounts)[info.uid] ?? 5;
-            const oppDice = revealed ? arr(obj(gs.revealedHands)[info.uid]) : [];
-            const diceHtml = revealed
-              ? oppDice.map((d) => renderDieHtml(d, {
-                size: 'xs',
-                highlight: d === res?.targetFace || (wildActiveNow && d === 1),
-                dim: res && d !== res.targetFace && !(wildActiveNow && d === 1)
-              })).join('')
-              : renderCupHtml({ shaking: gs.phase === 'shaking', lifted: false, label: `${cnt}顆` });
-            return `
-              <div class="dz-seat-pill ${gs.phase === 'bid' && gs.turnSeat === s ? 'active' : ''}">
-                <span class="dz-seat-name">${esc(info.avatar)} ${esc(info.nickname)}</span>
-                <div style="display:flex;gap:2px;flex-wrap:wrap;justify-content:center;">${diceHtml}</div>
-                <span class="dz-seat-sub">${info.isAI ? '🤖AI' : info.connected === false ? '⚡代打' : '真人'} · ${cnt}骰</span>
-              </div>
-            `;
-          }).join('')}
+        <div class="dz-top-tools">
+          <button type="button" class="dz-icon-btn" id="liar-peek-mode" title="切換常駐顯示/滑動偷看">${keepPeek ? '👁️' : '🙈'}</button>
+          ${!gs.prevBid && isHost() && gs.phase === 'bid' ? `<button type="button" class="dz-icon-btn" id="liar-wild-btn">${gs.onesWildInit ? '飛' : '齋'}</button>` : ''}
+          <button type="button" class="dz-icon-btn" id="liar-exit-btn">🚪</button>
         </div>
-
-        <div class="dz-status-bar">
-          <span>${esc(gs.log || '')}</span>
-          <span class="dz-tag-pill">底注 $${fmt(ante)}</span>
-        </div>
-
-        <div class="dz-stage-body">
-          <div class="dz-liar-bid-banner">
-            ${gs.prevBid
-              ? `目前最大喊點：<b>${esc(seatInfo(gs.prevBid.seat).nickname)}</b> → <span>${gs.prevBid.qty} 個 ${gs.prevBid.face}</span>`
-              : '尚未有人喊點 · 請起手喊點'}
-          </div>
-
-          ${res ? `
-            <div style="text-align:center;padding:8px;border-radius:12px;background:rgba(0,0,0,0.48);border:1.5px solid ${res.callSuccess ? '#34d399' : '#fb7185'};">
-              <div style="font-size:15px;font-weight:900;color:#fef08a;">全場共有 ${res.actual} 個 ${res.targetFace}（喊 ${res.bidQty} 個）</div>
-              <div style="font-size:12.5px;font-weight:800;color:${res.callSuccess ? '#6ee7b7' : '#fda4af'};margin-top:3px;">
-                ${res.callSuccess ? `✅ ${esc(seatInfo(res.callerSeat).nickname)} 抓吹牛成功！` : `❌ 抓失敗！${esc(seatInfo(res.bidderSeat).nickname)} 沒吹牛！`}
-              </div>
-            </div>
-          ` : ''}
-
-          <div style="text-align:center;">
-            <div style="font-size:11px;color:#fde68a;font-weight:800;margin-bottom:4px;">
-              我的骰盅（${myDice.length} 顆）
-              <button type="button" id="liar-peek-mode" style="margin-left:6px;padding:2px 8px;min-height:30px;border-radius:999px;background:rgba(255,255,255,0.12);color:#fff;font-size:10px;font-weight:800;">
-                ${keepPeek ? '👁️ 常駐顯示' : '🙈 按住偷看'}
-              </button>
-            </div>
-            ${renderCupHtml({
-              shaking: gs.phase === 'shaking',
-              lifted: revealed || keepPeek || holdPeek,
-              label: '按住偷看',
-              innerHtml: myDice.map((d) => renderDieHtml(d, {
-                size: 'md',
-                highlight: revealed && (d === res?.targetFace || (wildActiveNow && d === 1)),
-                dim: revealed && res && d !== res.targetFace && !(wildActiveNow && d === 1)
-              })).join('')
-            })}
-          </div>
-        </div>
-
-        ${renderQuickChatBar('liar')}
-
-        ${gs.phase === 'bid' ? `
-          <div class="dz-controls-box">
-            <div class="dz-stepper-row">
-              <div class="dz-stepper">
-                <button type="button" id="liar-q-dec">−</button>
-                <span><b>${bidQty}</b> 個</span>
-                <button type="button" id="liar-q-inc">＋</button>
-              </div>
-              <div class="dz-stepper">
-                <button type="button" id="liar-f-dec">−</button>
-                <span>${bidFace} 點</span>
-                <button type="button" id="liar-f-inc">＋</button>
-              </div>
-            </div>
-            <div class="dz-btn-row">
-              <button type="button" class="btn-gold" id="liar-bid-btn" ${canSubmitBid ? '' : 'disabled'}>📣 喊 ${bidQty}個${bidFace}</button>
-              <button type="button" class="btn-crimson dz-call-btn" id="liar-call-btn" ${myTurn && gs.prevBid ? '' : 'disabled'}>🚨 抓！開盅！</button>
-            </div>
-          </div>
-        ` : `
-          <div class="dz-controls-box">
-            <div class="dz-btn-row">
-              <button type="button" class="btn-dark" id="liar-leave-end">🚪 離開</button>
-              ${mode === 'pvp' && gs.phase === 'ended' && isHost() ? `<button type="button" class="btn-gold" id="liar-podium-btn">🏆 頒獎台結算</button>` : ''}
-              ${(mode === 'solo' || isHost()) ? `<button type="button" class="btn-gold" id="liar-next-btn">🔄 再來一局</button>` : '<button type="button" class="btn-gold" disabled>等待房主…</button>'}
-            </div>
-          </div>
-        `}
       </div>
+      <div class="dz-seats-row">
+        ${oppSeats.map((s) => {
+          const info = seatInfo(s);
+          const cnt = obj(gs.diceCounts)[info.uid] ?? 5;
+          const oppDice = revealed ? arr(obj(gs.revealedHands)[info.uid]) : [];
+          const diceHtml = revealed
+            ? oppDice.map((d) => renderDieHtml(d, {
+              size: 'xs',
+              highlight: d === res?.targetFace || (wildActiveNow && d === 1),
+              dim: res && d !== res.targetFace && !(wildActiveNow && d === 1)
+            })).join('')
+            : renderCupHtml({ shaking: gs.phase === 'shaking', lifted: false, label: `${cnt}顆` });
+          return `
+            <div class="dz-seat-pill ${gs.phase === 'bid' && gs.turnSeat === s ? 'active' : ''}">
+              <span class="dz-seat-name">${esc(info.avatar)} ${esc(info.nickname)}</span>
+              <div style="display:flex;gap:2px;flex-wrap:wrap;justify-content:center;">${diceHtml}</div>
+              <span class="dz-seat-sub">${info.isAI ? '🤖AI' : info.connected === false ? '⚡代打' : '真人'} · ${cnt}骰</span>
+            </div>
+          `;
+        }).join('')}
+      </div>
+      <div class="dz-liar-bid-banner">
+        ${gs.prevBid
+          ? `最大喊點：<b>${esc(seatInfo(gs.prevBid.seat).nickname)}</b> → <span>${gs.prevBid.qty} 個 ${gs.prevBid.face}</span>`
+          : '尚未有人喊點 · 請起手喊點'}
+      </div>
+      ${res ? `
+        <div style="text-align:center;padding:5px 8px;border-radius:10px;background:rgba(0,0,0,0.52);border:1.5px solid ${res.callSuccess ? '#34d399' : '#fb7185'};">
+          <div style="font-size:13px;font-weight:900;color:#fef08a;">全場共有 ${res.actual} 個 ${res.targetFace}（喊 ${res.bidQty} 個）</div>
+          <div style="font-size:11px;font-weight:800;color:${res.callSuccess ? '#6ee7b7' : '#fda4af'};">
+            ${res.callSuccess ? `✅ ${esc(seatInfo(res.callerSeat).nickname)} 抓吹牛成功！` : `❌ 抓失敗！${esc(seatInfo(res.bidderSeat).nickname)} 沒吹牛！`}
+          </div>
+        </div>
+      ` : ''}
     `;
 
-    container.querySelector('#liar-exit-btn')?.addEventListener('click', () => { audio.btn(); onLeave(); });
-    container.querySelector('#liar-leave-end')?.addEventListener('click', () => { audio.btn(); onLeave(); });
-    container.querySelector('#liar-wild-btn')?.addEventListener('click', () => dispatch('toggleWild'));
-    container.querySelector('#liar-peek-mode')?.addEventListener('click', () => {
+    botSlot.innerHTML = `
+      ${renderQuickChatBar('liar')}
+      ${gs.phase === 'bid' ? `
+        <div class="dz-controls-box">
+          <div class="dz-stepper-row">
+            <div class="dz-stepper">
+              <button type="button" id="liar-q-dec">−</button>
+              <span><b>${bidQty}</b> 個</span>
+              <button type="button" id="liar-q-inc">＋</button>
+            </div>
+            <div class="dz-stepper">
+              <button type="button" id="liar-f-dec">−</button>
+              <span>${bidFace} 點</span>
+              <button type="button" id="liar-f-inc">＋</button>
+            </div>
+          </div>
+          <div class="dz-btn-row">
+            <button type="button" class="btn-gold" id="liar-bid-btn" ${canSubmitBid ? '' : 'disabled'}>📣 喊 ${bidQty}個${bidFace}</button>
+            <button type="button" class="btn-crimson dz-call-btn" id="liar-call-btn" ${myTurn && gs.prevBid ? '' : 'disabled'}>🚨 抓！開盅！</button>
+          </div>
+        </div>
+      ` : `
+        <div class="dz-controls-box">
+          <div class="dz-btn-row">
+            <button type="button" class="btn-dark" id="liar-leave-end">🚪 離開</button>
+            ${mode === 'pvp' && gs.phase === 'ended' && isHost() ? `<button type="button" class="btn-gold" id="liar-podium-btn">🏆 頒獎台</button>` : ''}
+            ${(mode === 'solo' || isHost()) ? `<button type="button" class="btn-gold" id="liar-next-btn">🔄 再來一局</button>` : '<button type="button" class="btn-gold" disabled>等待房主…</button>'}
+          </div>
+        </div>
+      `}
+    `;
+
+    topSlot.querySelector('#liar-exit-btn')?.addEventListener('click', () => { audio.btn(); onLeave(); });
+    topSlot.querySelector('#liar-wild-btn')?.addEventListener('click', () => dispatch('toggleWild'));
+    topSlot.querySelector('#liar-peek-mode')?.addEventListener('click', () => {
       audio.btn();
       keepPeek = !keepPeek;
+      stage.setCupState({ keepPeek });
+      stage.setHint(keepPeek ? '👁️ 已固定顯示 · 可隨時切回偷看' : '🖐️ 壓住左右搖盅 · 上滑掀一角偷看');
       render();
     });
-    const cup = container.querySelector('.dz-cup-stage');
-    if (!keepPeek && !revealed && cup) {
-      cup.addEventListener('pointerdown', () => { holdPeek = true; cup.classList.add('lifted'); });
-      const off = () => { holdPeek = false; cup.classList.remove('lifted'); };
-      cup.addEventListener('pointerup', off);
-      cup.addEventListener('pointercancel', off);
-    }
 
-    container.querySelector('#liar-q-dec')?.addEventListener('click', () => { bidQty = Math.max(1, bidQty - 1); audio.btn(); render(); });
-    container.querySelector('#liar-q-inc')?.addEventListener('click', () => { bidQty = Math.min(gs.totalDice, bidQty + 1); audio.btn(); render(); });
-    container.querySelector('#liar-f-dec')?.addEventListener('click', () => { bidFace = Math.max(1, bidFace - 1); audio.btn(); render(); });
-    container.querySelector('#liar-f-inc')?.addEventListener('click', () => { bidFace = Math.min(6, bidFace + 1); audio.btn(); render(); });
-    container.querySelector('#liar-bid-btn')?.addEventListener('click', () => dispatch('bid', { qty: bidQty, face: bidFace }));
-    container.querySelector('#liar-call-btn')?.addEventListener('click', () => dispatch('call'));
-    container.querySelector('#liar-next-btn')?.addEventListener('click', () => {
-      settledRound = -1;
-      dispatch('nextRound');
-    });
-    container.querySelector('#liar-podium-btn')?.addEventListener('click', () => {
+    botSlot.querySelector('#liar-leave-end')?.addEventListener('click', () => { audio.btn(); onLeave(); });
+    botSlot.querySelector('#liar-q-dec')?.addEventListener('click', () => { bidQty = Math.max(1, bidQty - 1); audio.btn(); render(); });
+    botSlot.querySelector('#liar-q-inc')?.addEventListener('click', () => { bidQty = Math.min(gs.totalDice, bidQty + 1); audio.btn(); render(); });
+    botSlot.querySelector('#liar-f-dec')?.addEventListener('click', () => { bidFace = Math.max(1, bidFace - 1); audio.btn(); render(); });
+    botSlot.querySelector('#liar-f-inc')?.addEventListener('click', () => { bidFace = Math.min(6, bidFace + 1); audio.btn(); render(); });
+    botSlot.querySelector('#liar-bid-btn')?.addEventListener('click', () => dispatch('bid', { qty: bidQty, face: bidFace }));
+    botSlot.querySelector('#liar-call-btn')?.addEventListener('click', () => dispatch('call'));
+    botSlot.querySelector('#liar-next-btn')?.addEventListener('click', () => { settledRound = -1; dispatch('nextRound'); });
+    botSlot.querySelector('#liar-podium-btn')?.addEventListener('click', () => {
       if (!onFinish) return;
       const wSeat = gs.revealResult?.winnerSeat ?? 0;
       const rankings = order.map((uid, s) => {
         const info = seatInfo(s);
-        return {
-          uid,
-          nickname: info.nickname,
-          avatar: info.avatar,
-          isAI: Boolean(info.isAI),
-          score: s === wSeat ? 100 : (Number(obj(gs.lives)[uid]) || 0),
-          extra: s === wSeat ? '抓吹牛大勝！' : '惜敗'
-        };
+        return { uid, nickname: info.nickname, avatar: info.avatar, isAI: Boolean(info.isAI), score: s === wSeat ? 100 : (Number(obj(gs.lives)[uid]) || 0), extra: s === wSeat ? '抓吹牛大勝！' : '惜敗' };
       });
       onFinish(rankings);
     });
-
-    container.querySelectorAll('[data-dz-chat]').forEach((b) => {
+    botSlot.querySelectorAll('[data-dz-chat]').forEach((b) => {
       b.addEventListener('click', () => {
         const text = DICE_QUICK_CHATS[Number(b.dataset.dzChat)];
         const prof = onlineService.getState().profile;
         audio.btn();
-        showDiceBubble(container, prof?.nickname || '你', text);
+        showDiceBubble(arenaEl, prof?.nickname || '你', text);
         if (mode === 'pvp') roomService.sendQuickChat(curRoom.code, text);
       });
     });
@@ -593,7 +568,7 @@ export function mountLiarsDice(container, opts = {}) {
     if (!alive) return;
     const gs = getGs();
     if (gs?.phase === 'bid') {
-      const sub = container.querySelector('.dz-hub-sub');
+      const sub = topSlot.querySelector('#liar-sub-txt');
       const remSec = Math.max(0, Math.ceil(((gs.deadline || Date.now()) - Date.now()) / 1000));
       if (sub) sub.textContent = `共 ${gs.totalDice} 顆骰 · ${gs.onesWildActive ? '⭐ 1點萬能(飛)' : '⚠️ 齋局(1不萬能)'} · ⏱ ${remSec}s`;
     }
@@ -613,7 +588,7 @@ export function mountLiarsDice(container, opts = {}) {
       const chat = nextRoom.feed?.chat;
       if (chat && chat.ts > prevTs) {
         lastChatTs = chat.ts;
-        showDiceBubble(container, chat.sender, chat.text);
+        showDiceBubble(arenaEl, chat.sender, chat.text);
       }
       render();
       processActions();
@@ -624,6 +599,7 @@ export function mountLiarsDice(container, opts = {}) {
       if (aiTimer) window.clearTimeout(aiTimer);
       if (tickTimer) window.clearTimeout(tickTimer);
       if (shakeTimer) window.clearTimeout(shakeTimer);
+      stage.destroy();
     }
   };
 }

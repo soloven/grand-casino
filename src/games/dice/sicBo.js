@@ -6,7 +6,7 @@ import { onlineService } from '../../core/onlineService.js';
 import { roomService, AI_BACKFILL_POOL } from '../../core/roomService.js';
 import { fmt, showToast } from '../../core/ui.js';
 import { rollDice, SICBO_BETS, evalSicBoBet } from './diceRules.js';
-import { DICE_QUICK_CHATS, renderDieHtml, renderQuickChatBar, showDiceBubble } from './diceVisual.js';
+import { DICE_QUICK_CHATS, mountDiceStage, renderQuickChatBar, showDiceBubble } from './diceVisual.js';
 
 const BET_MS = 15000;
 const CHIPS = [100, 500, 1000];
@@ -21,7 +21,7 @@ function makeSicBoState(order, roundNum = 1) {
     roundNum,
     phase: 'bet', // 'bet' | 'rolling' | 'result'
     dice: [2, 3, 5],
-    bets: {}, // { [uid]: { [betId]: amount } }
+    bets: {},
     deadline: Date.now() + BET_MS,
     lastSummary: '',
     log: '請選擇籌碼點擊下注格！（圍骰通吃大小單雙）'
@@ -50,6 +50,19 @@ export function mountSicBo(container, opts = {}) {
   let lastActionIds = {};
   let settledRound = -1;
   let lastChatTs = 0;
+  let motorOn = false;
+
+  container.innerHTML = `
+    <div class="dz-arena" id="sb2-arena">
+      <div id="sb2-top-slot" style="flex-shrink:0;display:flex;flex-direction:column;gap:4px;"></div>
+      <div class="dz-canvas-slot compact" id="sb2-canvas-slot"></div>
+      <div id="sb2-bot-slot" style="flex:1;min-height:0;display:flex;flex-direction:column;gap:4px;overflow-y:auto;"></div>
+    </div>
+  `;
+  const arenaEl = container.querySelector('#sb2-arena');
+  const topSlot = container.querySelector('#sb2-top-slot');
+  const canvasSlot = container.querySelector('#sb2-canvas-slot');
+  const botSlot = container.querySelector('#sb2-bot-slot');
 
   const isHost = () => (mode === 'solo' ? true : curRoom?.hostUid === myUid);
   const getGs = () => (mode === 'solo' ? soloGs : curRoom?.gameState);
@@ -65,6 +78,13 @@ export function mountSicBo(container, opts = {}) {
     soloGs = makeSicBoState(soloSeats.map((s) => s.uid), 1);
   }
 
+  const stage = mountDiceStage(canvasSlot, {
+    scene: 'dome',
+    count: 3,
+    dieSize: 20,
+    initialFaces: [2, 3, 5]
+  });
+
   const commit = async (nextGs) => {
     if (mode === 'solo') {
       soloGs = nextGs;
@@ -77,10 +97,7 @@ export function mountSicBo(container, opts = {}) {
   const applyBet = async (uid, betId, amt) => {
     const gs = getGs();
     if (!gs || gs.phase !== 'bet') return;
-    if (uid === myUid && !wallet.canAfford(amt)) {
-      showToast('籌碼不足！', 'error');
-      return;
-    }
+    if (uid === myUid && !wallet.canAfford(amt)) { showToast('籌碼不足！', 'error'); return; }
     if (uid === myUid) {
       if (mode === 'solo') wallet.debit(amt, true);
       else wallet.debitReal(amt, true);
@@ -97,7 +114,6 @@ export function mountSicBo(container, opts = {}) {
     const gs = getGs();
     if (!gs || gs.phase !== 'bet' || busy) return;
     busy = true;
-    // 幫 AI 補下注
     const bets = { ...obj(gs.bets) };
     arr(gs.order).forEach((uid) => {
       if (seatInfo(uid).isAI && !bets[uid]) {
@@ -106,17 +122,22 @@ export function mountSicBo(container, opts = {}) {
       }
     });
     const d = rollDice(3);
-    audio.diceCupShake();
-    await commit({ ...gs, bets, dice: d, phase: 'rolling', log: '玻璃大骰盅高速搖動中…' });
+    motorOn = true;
+    stage.startDomeMotor();
+    await commit({ ...gs, bets, dice: d, phase: 'rolling', log: '玻璃大骰盅高速震動中…' });
     rollTimer = window.setTimeout(async () => {
       if (!alive) { busy = false; return; }
-      audio.diceCupLift();
-      const s = d[0] + d[1] + d[2];
-      const isTriple = d[0] === d[1] && d[1] === d[2];
-      const summary = isTriple ? `圍骰 ${d.join('')}（通吃大小單雙）` : `${d.join(' + ')} = ${s} 點（${s >= 11 ? '大' : '小'}・${s % 2 ? '單' : '雙'}）`;
-      await commit({ ...getGs(), dice: d, phase: 'result', lastSummary: summary, log: `🎉 開出：${summary}` });
-      busy = false;
-    }, 680);
+      motorOn = false;
+      stage.stopDomeMotor(d, async () => {
+        if (!alive) return;
+        audio.diceCupLift();
+        const s = d[0] + d[1] + d[2];
+        const isTriple = d[0] === d[1] && d[1] === d[2];
+        const summary = isTriple ? `圍骰 ${d.join('')}（通吃大小單雙）` : `${d.join(' + ')} = ${s} 點（${s >= 11 ? '大' : '小'}・${s % 2 ? '單' : '雙'}）`;
+        await commit({ ...getGs(), dice: d, phase: 'result', lastSummary: summary, log: `🎉 開出：${summary}` });
+        busy = false;
+      });
+    }, 850);
   };
 
   const schedulePvpTimer = () => {
@@ -143,9 +164,8 @@ export function mountSicBo(container, opts = {}) {
     const gs = getGs();
     if (!gs || gs.phase !== 'bet') return;
     if (!wallet.canAfford(selChip)) { showToast('籌碼不足！', 'error'); return; }
-    if (mode === 'solo' || isHost()) {
-      await applyBet(myUid, betId, selChip);
-    } else {
+    if (mode === 'solo' || isHost()) await applyBet(myUid, betId, selChip);
+    else {
       wallet.debitReal(selChip, true);
       audio.chip();
       await roomService.submitPlayerAction(curRoom.code, {
@@ -158,23 +178,33 @@ export function mountSicBo(container, opts = {}) {
   };
 
   const render = () => {
-    if (!alive || !container) return;
+    if (!alive) return;
     const gs = getGs();
     if (!gs) return;
     const myBets = obj(obj(gs.bets)[myUid]);
     const myTotalBet = Object.values(myBets).reduce((a, b) => a + (Number(b) || 0), 0);
     const remSec = Math.max(0, Math.ceil(((gs.deadline || Date.now()) - Date.now()) / 1000));
 
-    // 開獎派彩（每個玩家各自幂等領取）
+    // 同步非房主端 3D 玻璃罩震動馬達
+    if (gs.phase === 'rolling' && !motorOn) {
+      motorOn = true;
+      stage.startDomeMotor();
+    } else if (gs.phase === 'result' && motorOn) {
+      motorOn = false;
+      stage.stopDomeMotor(arr(gs.dice));
+    } else if (gs.phase === 'result') {
+      stage.setFacesInstant(arr(gs.dice), { highlightFn: () => true });
+    } else if (gs.phase === 'bet') {
+      stage.setFacesInstant(arr(gs.dice), { highlightFn: () => false });
+    }
+
     if (gs.phase === 'result' && settledRound !== gs.roundNum) {
       settledRound = gs.roundNum;
       let winReturn = 0;
       const d = arr(gs.dice);
       for (const [betId, amt] of Object.entries(myBets)) {
         const res = evalSicBoBet(betId, d);
-        if (res.win) {
-          winReturn += Number(amt) * (res.odds + 1);
-        }
+        if (res.win) winReturn += Number(amt) * (res.odds + 1);
       }
       if (winReturn > 0) {
         const burstRate = burstConfig.getState().globalJackpotRate;
@@ -201,91 +231,59 @@ export function mountSicBo(container, opts = {}) {
     const tripleBets = SICBO_BETS.filter((b) => b.group === 'triple' || b.group === 'specTriple');
     const sumBets = SICBO_BETS.filter((b) => b.group === 'sum');
 
-    container.innerHTML = `
-      <div class="dz-arena">
-        <div class="dz-topbar">
-          <div>
-            <div class="dz-hub-title" style="font-size:15px;">🏮 澳門骰寶（Sic Bo）</div>
-            <div class="dz-hub-sub">${gs.phase === 'bet' ? `押注倒數 ${remSec}s` : '開獎結算'} · 已押 $${fmt(myTotalBet)}</div>
-          </div>
-          <button type="button" class="dz-icon-btn" id="sb2-exit-btn">🚪</button>
+    topSlot.innerHTML = `
+      <div class="dz-topbar">
+        <div>
+          <div class="dz-hub-title" style="font-size:15px;">🏮 澳門骰寶（3D 玻璃罩）</div>
+          <div class="dz-hub-sub" id="sb2-sub-txt">${gs.phase === 'bet' ? `押注倒數 ${remSec}s` : '開獎結算'} · 已押 $${fmt(myTotalBet)}</div>
         </div>
+        <button type="button" class="dz-icon-btn" id="sb2-exit-btn">🚪</button>
+      </div>
+      <div class="dz-status-bar"><span>${esc(gs.log || '')}</span></div>
+    `;
 
-        <div class="dz-sicbo-dome">
-          ${arr(gs.dice).map((v) => renderDieHtml(v, { size: 'lg', shaking: gs.phase === 'rolling' })).join('')}
+    botSlot.innerHTML = `
+      <div class="dz-sicbo-grid">
+        ${mainBets.map((b) => `<button type="button" class="dz-bet-cell ${myBets[b.id] ? 'has-bet' : ''}" data-sb-bet="${b.id}"><b>${b.label}</b><small>1:${b.odds}${myBets[b.id] ? `·$${myBets[b.id]}` : ''}</small></button>`).join('')}
+      </div>
+      <div class="dz-sicbo-grid triples">
+        ${tripleBets.map((b) => `<button type="button" class="dz-bet-cell ${myBets[b.id] ? 'has-bet' : ''}" data-sb-bet="${b.id}"><b>${b.id === 'anyTriple' ? '任圍' : b.label}</b><small>1:${b.odds}</small></button>`).join('')}
+      </div>
+      <div class="dz-sicbo-grid sums">
+        ${sumBets.map((b) => `<button type="button" class="dz-bet-cell ${myBets[b.id] ? 'has-bet' : ''}" data-sb-bet="${b.id}"><b>${b.label.replace('點', '')}</b><small>1:${b.odds}</small></button>`).join('')}
+      </div>
+      ${renderQuickChatBar('sicbo')}
+      <div class="dz-controls-box" style="margin-top:auto;">
+        <div class="dz-ante-chips" style="grid-template-columns:repeat(3,1fr);">
+          ${CHIPS.map((amt) => `<button type="button" class="dz-ante-btn ${selChip === amt ? 'active' : ''}" data-sb-chip="${amt}">$${fmt(amt)}</button>`).join('')}
         </div>
-
-        <div class="dz-status-bar">
-          <span>${esc(gs.log || '')}</span>
-        </div>
-
-        <div class="dz-stage-body" style="justify-content:flex-start;gap:5px;">
-          <div class="dz-sicbo-grid">
-            ${mainBets.map((b) => `
-              <button type="button" class="dz-bet-cell ${myBets[b.id] ? 'has-bet' : ''}" data-sb-bet="${b.id}">
-                <b>${b.label}</b>
-                <small>1:${b.odds}${myBets[b.id] ? ` · $${myBets[b.id]}` : ''}</small>
-              </button>
-            `).join('')}
-          </div>
-          <div class="dz-sicbo-grid triples">
-            ${tripleBets.map((b) => `
-              <button type="button" class="dz-bet-cell ${myBets[b.id] ? 'has-bet' : ''}" data-sb-bet="${b.id}">
-                <b>${b.id === 'anyTriple' ? '任意圍' : b.label}</b>
-                <small>1:${b.odds}</small>
-              </button>
-            `).join('')}
-          </div>
-          <div class="dz-sicbo-grid sums">
-            ${sumBets.map((b) => `
-              <button type="button" class="dz-bet-cell ${myBets[b.id] ? 'has-bet' : ''}" data-sb-bet="${b.id}">
-                <b>${b.label.replace('點', '')}</b>
-                <small>1:${b.odds}</small>
-              </button>
-            `).join('')}
-          </div>
-        </div>
-
-        ${renderQuickChatBar('sicbo')}
-
-        <div class="dz-controls-box">
-          <div class="dz-ante-chips" style="grid-template-columns:repeat(3,1fr);">
-            ${CHIPS.map((amt) => `
-              <button type="button" class="dz-ante-btn ${selChip === amt ? 'active' : ''}" data-sb-chip="${amt}">$${fmt(amt)}</button>
-            `).join('')}
-          </div>
-          <div class="dz-btn-row">
-            ${gs.phase === 'bet'
-              ? (isHost()
-                ? `<button type="button" class="btn-gold" id="sb2-roll-btn">🎲 搖開大骰盅！</button>`
-                : `<button type="button" class="btn-gold" disabled>等待開獎（${remSec}s）</button>`)
-              : (isHost()
-                ? `<button type="button" class="btn-gold" id="sb2-next-btn">🔄 下一局押注</button>`
-                : `<button type="button" class="btn-gold" disabled>等待房主開新局…</button>`)}
-          </div>
+        <div class="dz-btn-row">
+          ${gs.phase === 'bet'
+            ? (isHost() ? `<button type="button" class="btn-gold" id="sb2-roll-btn">🎲 震動開獎！</button>` : `<button type="button" class="btn-gold" disabled>等待開獎（${remSec}s）</button>`)
+            : (isHost() ? `<button type="button" class="btn-gold" id="sb2-next-btn">🔄 下一局押注</button>` : `<button type="button" class="btn-gold" disabled>等待房主開新局…</button>`)}
         </div>
       </div>
     `;
 
-    container.querySelector('#sb2-exit-btn')?.addEventListener('click', () => { audio.btn(); onLeave(); });
-    container.querySelectorAll('[data-sb-chip]').forEach((b) => {
+    topSlot.querySelector('#sb2-exit-btn')?.addEventListener('click', () => { audio.btn(); onLeave(); });
+    botSlot.querySelectorAll('[data-sb-chip]').forEach((b) => {
       b.addEventListener('click', () => { selChip = Number(b.dataset.sbChip); audio.btn(); render(); });
     });
-    container.querySelectorAll('[data-sb-bet]').forEach((b) => {
+    botSlot.querySelectorAll('[data-sb-bet]').forEach((b) => {
       b.addEventListener('click', () => placeMyBet(b.dataset.sbBet));
     });
-    container.querySelector('#sb2-roll-btn')?.addEventListener('click', doRollNow);
-    container.querySelector('#sb2-next-btn')?.addEventListener('click', async () => {
+    botSlot.querySelector('#sb2-roll-btn')?.addEventListener('click', doRollNow);
+    botSlot.querySelector('#sb2-next-btn')?.addEventListener('click', async () => {
       settledRound = -1;
       await commit(makeSicBoState(arr(gs.order), (gs.roundNum || 1) + 1));
       schedulePvpTimer();
     });
-    container.querySelectorAll('[data-dz-chat]').forEach((b) => {
+    botSlot.querySelectorAll('[data-dz-chat]').forEach((b) => {
       b.addEventListener('click', () => {
         const text = DICE_QUICK_CHATS[Number(b.dataset.dzChat)];
         const prof = onlineService.getState().profile;
         audio.btn();
-        showDiceBubble(container, prof?.nickname || '你', text);
+        showDiceBubble(arenaEl, prof?.nickname || '你', text);
         if (mode === 'pvp') roomService.sendQuickChat(curRoom.code, text);
       });
     });
@@ -295,7 +293,7 @@ export function mountSicBo(container, opts = {}) {
     if (!alive) return;
     const gs = getGs();
     if (gs?.phase === 'bet') {
-      const sub = container.querySelector('.dz-hub-sub');
+      const sub = topSlot.querySelector('#sb2-sub-txt');
       const remSec = Math.max(0, Math.ceil(((gs.deadline || Date.now()) - Date.now()) / 1000));
       const myBets = obj(obj(gs.bets)[myUid]);
       const tot = Object.values(myBets).reduce((a, b) => a + (Number(b) || 0), 0);
@@ -316,7 +314,7 @@ export function mountSicBo(container, opts = {}) {
       const chat = nextRoom.feed?.chat;
       if (chat && chat.ts > prevTs) {
         lastChatTs = chat.ts;
-        showDiceBubble(container, chat.sender, chat.text);
+        showDiceBubble(arenaEl, chat.sender, chat.text);
       }
       render();
       processActions();
@@ -327,6 +325,7 @@ export function mountSicBo(container, opts = {}) {
       if (tickTimer) window.clearTimeout(tickTimer);
       if (rollTimer) window.clearTimeout(rollTimer);
       if (aiTimer) window.clearTimeout(aiTimer);
+      stage.destroy();
     }
   };
 }

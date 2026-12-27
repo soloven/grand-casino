@@ -12,6 +12,7 @@ import { fmt } from '../../core/ui.js';
 import { getProfileByIndex } from '../../core/aiRoster.js';
 import { onlineService } from '../../core/onlineService.js';
 import { GODS } from './data.js';
+import { mountDiceStage } from '../dice/diceVisual.js';
 
 function esc(s) {
   return String(s ?? '')
@@ -188,6 +189,7 @@ export function openEncounterDuel({
   onDone
 }) {
   let cancelled = false;
+  let duelDiceStage = null;
   const localTimers = new Set();
 
   const wait = (fn, ms) => {
@@ -204,7 +206,15 @@ export function openEncounterDuel({
     localTimers.clear();
   };
 
+  const destroyDiceStage = () => {
+    if (duelDiceStage) {
+      try { duelDiceStage.destroy(); } catch {}
+      duelDiceStage = null;
+    }
+  };
+
   const cleanupLayer = () => {
+    destroyDiceStage();
     modalLayer.classList.remove('duel-backdrop');
     modalLayer.style.display = 'none';
     modalLayer.innerHTML = '';
@@ -457,97 +467,94 @@ export function openEncounterDuel({
     else runSlotGame();
   }
 
-  // ========== 小遊戲 1：雙骰比大小 ==========
+  // ========== 小遊戲 1：雙骰比大小（3D 物理 Canvas） ==========
   function runDiceGame() {
     let busyRoll = false;
     let pDice = [1, 1];
     let aDice = [1, 1];
 
-    const renderDice = (msg, rolling = false, tieMode = false) => {
+    const renderDice = (msg, rolling = false, tieMode = false, mountStage = true) => {
+      if (mountStage) destroyDiceStage();
       const el = renderCard(`
-        <div class="m25-duel-head">🎲 雙骰比大小</div>
+        <div class="m25-duel-head">🎲 雙骰比大小（3D 物理）</div>
         <div class="m25-duel-stake-pill">${stakeSummaryText()}</div>
-        <div class="m25-duel-dice-arena">
-          <div class="m25-dice-side is-p">
-            <div class="m25-ds-label">${playerLabel()}</div>
-            <div class="m25-duel-dice-row">
-              <div class="m25-die-box ${rolling ? 'rolling' : ''}">${DICE_FACES[pDice[0]]}</div>
-              <div class="m25-die-box ${rolling ? 'rolling' : ''}">${DICE_FACES[pDice[1]]}</div>
-            </div>
-            <div class="m25-ds-sum">${rolling ? '…' : `${pDice[0] + pDice[1]} 點${pDice[0] === pDice[1] && !tieMode ? ' (豹子!)' : ''}`}</div>
-          </div>
-          <div class="m25-dice-side is-a">
-            <div class="m25-ds-label">🤵 小開</div>
-            <div class="m25-duel-dice-row">
-              <div class="m25-die-box ${rolling ? 'rolling' : ''}">${rolling ? '❓' : DICE_FACES[aDice[0]]}</div>
-              <div class="m25-die-box ${rolling ? 'rolling' : ''}">${rolling ? '❓' : DICE_FACES[aDice[1]]}</div>
-            </div>
-            <div class="m25-ds-sum">${rolling ? '等待中' : `${aDice[0] + aDice[1]} 點${aDice[0] === aDice[1] && !tieMode ? ' (豹子!)' : ''}`}</div>
-          </div>
+        <div class="m25-duel-canvas-slot" id="duel-3d-slot"></div>
+        <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:800;color:#fde68a;padding:0 4px;">
+          <span>${playerLabel()}：${rolling ? '…' : `${pDice[0] + pDice[1]} 點${pDice[0] === pDice[1] && !tieMode ? '(豹子!)' : ''}`}</span>
+          <span>🤵 小開：${rolling ? '翻滾中' : `${aDice[0] + aDice[1]} 點${aDice[0] === aDice[1] && !tieMode ? '(豹子!)' : ''}`}</span>
         </div>
         <div class="m25-duel-msg">${msg}</div>
         <div class="m25-m-actions">
           <button type="button" class="btn-gold" id="duel-dice-go" ${busyRoll ? 'disabled' : ''}>
-            ${tieMode ? '⚡ 再擲決勝 (+20%)' : '🎲 擲出雙骰'}
+            ${tieMode ? '⚡ 再擲決勝 (+20%)' : '🎲 擲出 3D 雙骰'}
           </button>
         </div>
       `);
       if (!el) return;
-      el.querySelector('#duel-dice-go')?.addEventListener('click', () => {
+      const slot = el.querySelector('#duel-3d-slot');
+      const doThrow = (gesture = null) => {
         if (busyRoll) return;
         busyRoll = true;
-        audio.diceRoll();
-        let tick = 0;
-        const spinStep = () => {
-          pDice = [rollDie(), rollDie()];
-          renderDice('骰子翻滾中…', true, false);
-          tick += 1;
-          if (tick < 5) {
-            wait(spinStep, 95);
-          } else {
-            const ms = monopolySync.getState();
-            const pFinal = rollPair(ms.playerGod?.id === 'fortune');
-            pDice = pFinal;
-            const pSum = pFinal[0] + pFinal[1];
-            const forceDiff = tieCount >= 5 ? pSum : null;
-            const aFinal = rollPair(ms.aiGod?.id === 'fortune', forceDiff);
-            aDice = aFinal;
-            const aSum = aFinal[0] + aFinal[1];
-            wait(() => {
-              audio.mechStop(1);
-              if (pSum === aSum) {
-                tieCount += 1;
-                suddenMult = Math.round(suddenMult * 1.2 * 100) / 100;
-                busyRoll = false;
-                audio.duelDrum();
-                renderDice(`⚡ 同為 ${pSum} 點！延長加賽，賭注 +20%！`, false, true);
-                return;
-              }
-              const winner = pSum > aSum ? 'player' : 'ai';
-              const winDice = winner === 'player' ? pFinal : aFinal;
-              const isDoubles = winDice[0] === winDice[1];
-              const critMult = isDoubles ? 2 : 1;
-              const critText = isDoubles ? `💥 豹子暴擊 ×2！` : '';
-              if (isDoubles) audio.duelCrit();
-              renderDice(
-                `${pSum} 點 VS ${aSum} 點 ${critText}`,
-                false,
-                false
-              );
-              wait(() => settleDuel({
-                winner,
-                critMult,
-                critText,
-                detail: `雙骰比大小：你 ${pSum} 點 VS 小開 ${aSum} 點`
-              }), 620);
-            }, 420);
+        const btn = el.querySelector('#duel-dice-go');
+        if (btn) btn.disabled = true;
+        const ms = monopolySync.getState();
+        const pFinal = rollPair(ms.playerGod?.id === 'fortune');
+        const pSum = pFinal[0] + pFinal[1];
+        const forceDiff = tieCount >= 5 ? pSum : null;
+        const aFinal = rollPair(ms.aiGod?.id === 'fortune', forceDiff);
+        const aSum = aFinal[0] + aFinal[1];
+        pDice = pFinal;
+        aDice = aFinal;
+
+        duelDiceStage?.throwDice([pFinal[0], pFinal[1], aFinal[0], aFinal[1]], {
+          power: gesture?.power || 1.15,
+          dirX: gesture?.dirX || 0.25,
+          dirY: gesture?.dirY || -0.3,
+          onDone() {
+            if (cancelled) return;
+            if (pSum === aSum) {
+              tieCount += 1;
+              suddenMult = Math.round(suddenMult * 1.2 * 100) / 100;
+              busyRoll = false;
+              audio.duelDrum();
+              renderDice(`⚡ 同為 ${pSum} 點！延長加賽，賭注 +20%！`, false, true);
+              return;
+            }
+            const winner = pSum > aSum ? 'player' : 'ai';
+            const winDice = winner === 'player' ? pFinal : aFinal;
+            const isDoubles = winDice[0] === winDice[1];
+            const critMult = isDoubles ? 2 : 1;
+            const critText = isDoubles ? '💥 豹子暴擊 ×2！' : '';
+            if (isDoubles) audio.duelCrit();
+            duelDiceStage?.setFacesInstant([pFinal[0], pFinal[1], aFinal[0], aFinal[1]], {
+              highlightFn: (_, i) => (winner === 'player' ? i < 2 : i >= 2)
+            });
+            wait(() => settleDuel({
+              winner,
+              critMult,
+              critText,
+              detail: `雙骰比大小：你 ${pSum} 點 VS 小開 ${aSum} 點`
+            }), 650);
           }
-        };
-        spinStep();
-      });
+        });
+      };
+
+      if (slot && mountStage) {
+        duelDiceStage = mountDiceStage(slot, {
+          scene: 'felt',
+          count: 4,
+          dieSize: 18,
+          allowFlick: true,
+          hint: '左2=你 · 右2=小開 · 滑動可甩骰',
+          initialFaces: [pDice[0], pDice[1], aDice[0], aDice[1]],
+          onFlickThrow: (g) => doThrow(g)
+        });
+      }
+
+      el.querySelector('#duel-dice-go')?.addEventListener('click', () => doThrow(null));
     };
 
-    renderDice('點擊擲骰！雙骰相同（豹子）勝出賭注 ×2 倍！', false, false);
+    renderDice('點擊或滑動擲骰！雙骰相同（豹子）賭注 ×2 倍！', false, false);
   }
 
   // ========== 小遊戲 2：極速 21 點對決 ==========
