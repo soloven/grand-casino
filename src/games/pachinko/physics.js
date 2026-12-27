@@ -4,9 +4,17 @@ const VH = 360;
 const BALL_R = 5.8;
 const MAX_BALLS = 44;
 const GRAVITY = 520;
+const MAX_SPEED = 560;
+const SUBSTEPS = 5;
 
 // 中央內嵌 16:9 液晶區（x:52..288, y:44..176 -> 236×132）
 const LCD_BOX = { x: 52, y: 44, w: 236, h: 132 };
+
+// 螢幕頂部「人字形斜頂」導流（中心尖頂 30，左右順暢滑落至 46）
+const LCD_ROOF_SEGS = [
+  { x1: 170, y1: 30, x2: 52, y2: 46, dir: -1 }, // 左斜頂（往左滑）
+  { x1: 170, y1: 30, x2: 288, y2: 46, dir: 1 }  // 右斜頂（往右滑）
+];
 
 // 始動口（中央下方）與大獎入賞口（右側）
 const START_POCKET = { x: 170, y: 318, w: 50, h: 16 };
@@ -17,9 +25,9 @@ const DEFLECTOR_DEFS = [
   { x1: 320, y1: 282, x2: 202, y2: 318 } // 右側引導斜軌（位於 Attacker 下方）
 ];
 
-// 外圍發射導軌：s ∈ [0,1] 左下→左上垂直加速；s ∈ [1,2] 頂端拱門（y 峰值 25，高於 LCD）
+// 外圍發射導軌：s ∈ [0,1] 左下→左上垂直加速；s ∈ [1,2] 頂端拱門（y 峰值 22，距人字頂淨空充足）
 const RAIL_P0 = { x: 12, y: 66 };
-const RAIL_P1 = { x: 170, y: -16 };
+const RAIL_P1 = { x: 170, y: -22 };
 const RAIL_P2 = { x: 328, y: 66 };
 
 function evalRail(s) {
@@ -42,37 +50,28 @@ function buildPegs() {
   const pegs = [];
   const add = (x, y) => pegs.push({ x, y, r: 3.2, flash: 0 });
 
-  // 頂部導向釘群
-  for (let i = 0; i < 6; i += 1) {
-    add(74 + i * 38, 28 + Math.sin(i * 0.7) * 4);
-  }
-
-  // 左側對稱釘陣（左打區）
-  const leftCols = [
-    { x: 24, ys: [90, 126, 162, 198, 234] },
-    { x: 40, ys: [108, 144, 180, 216, 252] }
+  // 左側通道（x=4..52，寬 48px）：單欄交錯置中，兩側淨空皆 > 18.8px (> 3.2 × BALL_R)
+  const leftChannel = [
+    [26, 92], [30, 126], [26, 160], [32, 194], [26, 230]
   ];
-  for (const col of leftCols) {
-    for (const y of col.ys) add(col.x, y);
-  }
+  for (const [x, y] of leftChannel) add(x, y);
 
-  // 中央 LCD 下方漏斗釘陣（引導鋼珠流向中央始動口）
+  // 中央 LCD 下方漏斗釘陣（皆嚴格保留 > 15.08px = 2.6 × BALL_R 淨空）
   const funnelRows = [
-    { y: 196, xs: [66, 98, 130, 170, 210, 242, 274] },
-    { y: 222, xs: [82, 114, 146, 194, 226, 258] },
-    { y: 248, xs: [70, 102, 134, 170, 206, 238, 270] },
-    { y: 274, xs: [96, 128, 152, 188, 212, 244] },
+    { y: 198, xs: [104, 138, 170, 202, 236] },
+    { y: 226, xs: [118, 152, 188, 222] },
+    { y: 252, xs: [74, 106, 138, 170, 202, 234, 266] },
+    { y: 272, xs: [122, 156, 184, 218] },
     { y: 294, xs: [146, 194] }
   ];
   for (const row of funnelRows) {
     for (const x of row.xs) add(x, row.y);
   }
 
-  // 右側高速通道導引釘（右打區）
-  add(300, 92);
-  add(318, 154);
-  add(302, 186);
-  add(318, 212);
+  // 右側高速通道（x=288..336，寬 48px）：置中於 x=312（兩側淨空皆 20.8px）
+  add(312, 92);
+  add(312, 164);
+  add(312, 206);
 
   return pegs;
 }
@@ -100,8 +99,17 @@ export function createPachinkoBoard(canvas, callbacks = {}) {
   let attackerFlash = 0;
   let gateFlash = 0;
   let launchFlash = 0;
+  let roofFlash = 0;
   let width = 340;
   let height = 360;
+  const stats = {
+    totalFired: 0,
+    stuckRescues: 0,
+    ghostRescues: 0,
+    pocketHits: 0,
+    gateHits: 0,
+    attackerHits: 0
+  };
 
   const resize = () => {
     if (!alive) return;
@@ -145,10 +153,56 @@ export function createPachinkoBoard(canvas, callbacks = {}) {
     if (floatingTexts.length > 14) floatingTexts.shift();
   }
 
+  function clampSpeed(b) {
+    const spd = Math.hypot(b.vx, b.vy);
+    if (spd > MAX_SPEED && spd > 0.001) {
+      const k = MAX_SPEED / spd;
+      b.vx *= k;
+      b.vy *= k;
+    }
+  }
+
+  function antiApexKick(b, nx, ny, minPush = 32) {
+    if (Math.abs(nx) < 0.16 && ny < -0.5 && Math.abs(b.vx) < 20) {
+      b.vx = (Math.random() < 0.5 ? -1 : 1) * (minPush + Math.random() * 20);
+    }
+  }
+
+  function collideSegment(b, x1, y1, x2, y2, radiusPad, rest, slideBoost, dirBias = 0) {
+    const sx = x2 - x1;
+    const sy = y2 - y1;
+    const lenSq = sx * sx + sy * sy || 1;
+    const t = Math.max(0, Math.min(1, ((b.x - x1) * sx + (b.y - y1) * sy) / lenSq));
+    const cx = x1 + sx * t;
+    const cy = y1 + sy * t;
+    const dx = b.x - cx;
+    const dy = b.y - cy;
+    const dist = Math.hypot(dx, dy);
+    const minD = BALL_R + radiusPad;
+    if (dist < minD && dist > 0.0001) {
+      const nx = dx / dist;
+      const ny = dy / dist;
+      b.x = cx + nx * minD;
+      b.y = cy + ny * minD;
+      const dot = b.vx * nx + b.vy * ny;
+      if (dot < 0) {
+        b.vx -= (1 + rest) * dot * nx;
+        b.vy -= (1 + rest) * dot * ny;
+        const segLen = Math.sqrt(lenSq) || 1;
+        b.vx += (sx / segLen) * slideBoost + dirBias + (Math.random() - 0.5) * 14;
+        b.vy += (sy / segLen) * slideBoost;
+      }
+      antiApexKick(b, nx, ny);
+      return { hit: true, cx, cy };
+    }
+    return { hit: false, cx, cy };
+  }
+
   function fireBall(power01 = 0.64) {
     if (!alive || balls.length >= MAX_BALLS) return false;
     const p = Math.max(0.2, Math.min(1, power01));
     launchFlash = 1;
+    stats.totalFired += 1;
     // 左下角發射沿外圈軌道衝上頂端拱門，依左打／右打力道於對應區間脫離
     if (p >= 0.68) {
       const releaseS = 1.66 + ((p - 0.68) / 0.32) * 0.22 + (Math.random() - 0.5) * 0.05;
@@ -164,8 +218,13 @@ export function createPachinkoBoard(canvas, callbacks = {}) {
         exitSpeed: 155 + (p - 0.68) * 140,
         isRight: true,
         gated: false,
+        snapX: 12,
+        snapY: 342,
+        stuckTime: 0,
+        ghostTimer: 0,
+        unstickTries: 0,
         trail: [{ x: 12, y: 342 }],
-        life: 11
+        life: 14
       });
     } else {
       const releaseS = 1.14 + ((p - 0.2) / 0.48) * 0.24 + (Math.random() - 0.5) * 0.06;
@@ -181,8 +240,13 @@ export function createPachinkoBoard(canvas, callbacks = {}) {
         exitSpeed: 135 + p * 75,
         isRight: false,
         gated: false,
+        snapX: 12,
+        snapY: 342,
+        stuckTime: 0,
+        ghostTimer: 0,
+        unstickTries: 0,
         trail: [{ x: 12, y: 342 }],
-        life: 11
+        life: 14
       });
     }
     spawnSparks(12, 336, 4, '#bae6fd', 65);
@@ -203,10 +267,9 @@ export function createPachinkoBoard(canvas, callbacks = {}) {
   }
 
   function stepPhysics(dt) {
-    const sub = 2;
-    const sdt = dt / sub;
+    const sdt = dt / SUBSTEPS;
 
-    for (let s = 0; s < sub; s += 1) {
+    for (let s = 0; s < SUBSTEPS; s += 1) {
       for (const wm of windmills) wm.angle += wm.speed * sdt;
 
       const aliveBalls = [];
@@ -224,12 +287,17 @@ export function createPachinkoBoard(canvas, callbacks = {}) {
             b.onRail = false;
             b.vx = pt.tx * b.exitSpeed + (Math.random() - 0.5) * 16;
             b.vy = pt.ty * b.exitSpeed + (b.isRight ? 10 : 32);
+            b.snapX = b.x;
+            b.snapY = b.y;
+            b.stuckTime = 0;
+            clampSpeed(b);
           }
           aliveBalls.push(b);
           continue;
         }
 
         b.vy += GRAVITY * sdt;
+        clampSpeed(b);
         b.x += b.vx * sdt;
         b.y += b.vy * sdt;
 
@@ -242,11 +310,11 @@ export function createPachinkoBoard(canvas, callbacks = {}) {
           b.vx = -Math.abs(b.vx) * 0.55;
         }
 
-        // 圓弧頂蓋
-        if (b.y < 36) {
+        // 圓弧外頂蓋（提高拱頂避免夾死於 LCD 人字頂上方）
+        if (b.y < 44) {
           const cx = VW * 0.5;
           const dx = b.x - cx;
-          const roofY = 14 + (dx * dx) / 1400;
+          const roofY = 10 + (dx * dx) / 1700;
           if (b.y < roofY + BALL_R) {
             b.y = roofY + BALL_R;
             b.vy = Math.abs(b.vy) * 0.45;
@@ -254,112 +322,119 @@ export function createPachinkoBoard(canvas, callbacks = {}) {
           }
         }
 
-        // 中央 LCD 外框簡易反彈（讓鋼珠沿外圍滑落，不遮擋畫面）
-        if (
-          b.x + BALL_R > LCD_BOX.x &&
-          b.x - BALL_R < LCD_BOX.x + LCD_BOX.w &&
-          b.y + BALL_R > LCD_BOX.y &&
-          b.y - BALL_R < LCD_BOX.y + LCD_BOX.h
-        ) {
-          const overlapTop = b.y + BALL_R - LCD_BOX.y;
-          const overlapLeft = b.x + BALL_R - LCD_BOX.x;
-          const overlapRight = LCD_BOX.x + LCD_BOX.w - (b.x - BALL_R);
-          if (overlapTop < Math.min(overlapLeft, overlapRight)) {
-            b.y = LCD_BOX.y - BALL_R;
-            b.vy = -Math.abs(b.vy) * 0.35;
-            b.vx += b.isRight ? 65 : (b.x < VW * 0.5 ? -14 : 18);
-          } else if (overlapLeft < overlapRight) {
-            b.x = LCD_BOX.x - BALL_R;
-            b.vx = -Math.abs(b.vx) * 0.58 - 12;
-          } else {
-            b.x = LCD_BOX.x + LCD_BOX.w + BALL_R;
-            b.vx = Math.abs(b.vx) * 0.52 + 12;
+        // 脫困穿透模式：暫時忽略內部障礙物碰撞並引導向下滑落
+        if (b.ghostTimer > 0) {
+          b.vy = Math.max(b.vy, 165);
+          if (b.x > LCD_BOX.x - BALL_R && b.x < LCD_BOX.x + LCD_BOX.w + BALL_R && b.y < LCD_BOX.y + LCD_BOX.h) {
+            b.vx += b.x < VW * 0.5 ? -35 * sdt : 35 * sdt;
           }
-        }
+        } else {
+          // 中央 LIVE STAGE 人字形斜頂碰撞（自動向左/右側通道順暢滑落）
+          for (const seg of LCD_ROOF_SEGS) {
+            const bias = b.isRight ? 42 : seg.dir * 20;
+            const res = collideSegment(b, seg.x1, seg.y1, seg.x2, seg.y2, 2.2, 0.35, 34, bias);
+            if (res.hit) {
+              roofFlash = 1;
+              if (s === 0) spawnSparks(res.cx, res.cy, 2, '#fef08a', 62);
+            }
+          }
 
-        // 金屬釘子彈性碰撞
-        for (let p = 0; p < pegs.length; p += 1) {
-          const peg = pegs[p];
-          const dx = b.x - peg.x;
-          const dy = b.y - peg.y;
-          const minD = BALL_R + peg.r;
-          const distSq = dx * dx + dy * dy;
-          if (distSq < minD * minD && distSq > 0.0001) {
-            const dist = Math.sqrt(distSq);
-            const nx = dx / dist;
-            const ny = dy / dist;
-            b.x = peg.x + nx * minD;
-            b.y = peg.y + ny * minD;
-            const dot = b.vx * nx + b.vy * ny;
-            if (dot < 0) {
-              const rest = 0.52;
-              b.vx -= (1 + rest) * dot * nx;
-              b.vy -= (1 + rest) * dot * ny;
-              b.vx += (Math.random() - 0.5) * 18;
-              peg.flash = 1;
-              if (s === 0) {
-                spawnSparks(peg.x + nx * peg.r, peg.y + ny * peg.r, 4, '#fff7cc', 85);
-                const nowMs = performance.now();
-                if (nowMs - lastClinkTs > 35) {
-                  lastClinkTs = nowMs;
-                  callbacks.onPegHit?.();
-                }
+          // 中央 LIVE STAGE 本體側邊／底部碰撞（防止任何鋼珠進入液晶框內）
+          if (
+            b.x + BALL_R > LCD_BOX.x &&
+            b.x - BALL_R < LCD_BOX.x + LCD_BOX.w &&
+            b.y + BALL_R > LCD_BOX.y &&
+            b.y - BALL_R < LCD_BOX.y + LCD_BOX.h
+          ) {
+            if (b.y < 46) {
+              const goRight = b.isRight || b.x >= VW * 0.5;
+              b.y = Math.min(b.y, 44 - BALL_R);
+              b.vx = (goRight ? 1 : -1) * Math.max(55, Math.abs(b.vx));
+              b.vy = Math.min(b.vy, -28);
+            } else {
+              const overlapLeft = b.x + BALL_R - LCD_BOX.x;
+              const overlapRight = LCD_BOX.x + LCD_BOX.w - (b.x - BALL_R);
+              const overlapBottom = LCD_BOX.y + LCD_BOX.h - (b.y - BALL_R);
+              if (overlapBottom < Math.min(overlapLeft, overlapRight)) {
+                b.y = LCD_BOX.y + LCD_BOX.h + BALL_R;
+                b.vy = Math.abs(b.vy) * 0.4 + 25;
+              } else if (overlapLeft < overlapRight) {
+                b.x = LCD_BOX.x - BALL_R;
+                b.vx = -Math.abs(b.vx) * 0.55 - 16;
+              } else {
+                b.x = LCD_BOX.x + LCD_BOX.w + BALL_R;
+                b.vx = Math.abs(b.vx) * 0.55 + 16;
               }
             }
           }
-        }
 
-        // 風車撥動
-        for (const wm of windmills) {
-          const dx = b.x - wm.x;
-          const dy = b.y - wm.y;
-          const d = Math.hypot(dx, dy);
-          if (d < wm.r + BALL_R && d > 0.01) {
-            const nx = dx / d;
-            const ny = dy / d;
-            b.x = wm.x + nx * (wm.r + BALL_R);
-            b.y = wm.y + ny * (wm.r + BALL_R);
-            b.vx += (wm.speed > 0 ? 62 : -62) + nx * 24;
-            b.vy -= 18;
-            wm.flash = 1;
-            if (s === 0) spawnSparks(b.x, b.y, 4, '#fde047', 80);
+          // 金屬釘子彈性碰撞（含防頂點平衡隨機推力）
+          for (let p = 0; p < pegs.length; p += 1) {
+            const peg = pegs[p];
+            const dx = b.x - peg.x;
+            const dy = b.y - peg.y;
+            const minD = BALL_R + peg.r;
+            const distSq = dx * dx + dy * dy;
+            if (distSq < minD * minD && distSq > 0.0001) {
+              const dist = Math.sqrt(distSq);
+              const nx = dx / dist;
+              const ny = dy / dist;
+              b.x = peg.x + nx * minD;
+              b.y = peg.y + ny * minD;
+              const dot = b.vx * nx + b.vy * ny;
+              if (dot < 0) {
+                const rest = 0.52;
+                b.vx -= (1 + rest) * dot * nx;
+                b.vy -= (1 + rest) * dot * ny;
+                b.vx += (Math.random() - 0.5) * 18;
+                peg.flash = 1;
+                if (s === 0) {
+                  spawnSparks(peg.x + nx * peg.r, peg.y + ny * peg.r, 4, '#fff7cc', 85);
+                  const nowMs = performance.now();
+                  if (nowMs - lastClinkTs > 35) {
+                    lastClinkTs = nowMs;
+                    callbacks.onPegHit?.();
+                  }
+                }
+              }
+              antiApexKick(b, nx, ny);
+            }
           }
-        }
 
-        // 左右金色引導斜軌（ハカマ）：引導兩側鋼珠滑向中央始動口
-        for (const def of deflectors) {
-          const sx = def.x2 - def.x1;
-          const sy = def.y2 - def.y1;
-          const lenSq = sx * sx + sy * sy;
-          const t = Math.max(0, Math.min(1, ((b.x - def.x1) * sx + (b.y - def.y1) * sy) / lenSq));
-          const cx = def.x1 + sx * t;
-          const cy = def.y1 + sy * t;
-          const dx = b.x - cx;
-          const dy = b.y - cy;
-          const dist = Math.hypot(dx, dy);
-          const minD = BALL_R + 2.4;
-          if (dist < minD && dist > 0.0001) {
-            const nx = dx / dist;
-            const ny = dy / dist;
-            b.x = cx + nx * minD;
-            b.y = cy + ny * minD;
-            const dot = b.vx * nx + b.vy * ny;
-            if (dot < 0) {
-              const rest = 0.28;
-              b.vx -= (1 + rest) * dot * nx;
-              b.vy -= (1 + rest) * dot * ny;
-              const segLen = Math.sqrt(lenSq) || 1;
-              b.vx += (sx / segLen) * 18 + (Math.random() - 0.5) * 14;
-              b.vy += (sy / segLen) * 18;
+          // 風車撥動
+          for (const wm of windmills) {
+            const dx = b.x - wm.x;
+            const dy = b.y - wm.y;
+            const d = Math.hypot(dx, dy);
+            if (d < wm.r + BALL_R && d > 0.01) {
+              const nx = dx / d;
+              const ny = dy / d;
+              b.x = wm.x + nx * (wm.r + BALL_R);
+              b.y = wm.y + ny * (wm.r + BALL_R);
+              b.vx += (wm.speed > 0 ? 62 : -62) + nx * 24;
+              b.vy -= 18;
+              antiApexKick(b, nx, ny);
+              wm.flash = 1;
+              if (s === 0) spawnSparks(b.x, b.y, 4, '#fde047', 80);
+            }
+          }
+
+          // 左右金色引導斜軌（ハカマ）：引導兩側鋼珠滑向中央始動口
+          for (const def of deflectors) {
+            const res = collideSegment(b, def.x1, def.y1, def.x2, def.y2, 2.4, 0.28, 18, 0);
+            if (res.hit) {
               def.flash = 1;
-              if (s === 0) spawnSparks(cx, cy, 2, '#fef08a', 60);
+              if (s === 0) spawnSparks(res.cx, res.cy, 2, '#fef08a', 60);
             }
           }
         }
+
+        clampSpeed(b);
 
         // 右打高速通道感應門
         if (!b.gated && Math.hypot(b.x - RIGHT_GATE.x, b.y - RIGHT_GATE.y) < RIGHT_GATE.r + BALL_R) {
           b.gated = true;
+          stats.gateHits += 1;
           if (rushMode) {
             gateFlash = 1;
             spawnSparks(RIGHT_GATE.x, RIGHT_GATE.y, 8, '#7dd3fc', 110);
@@ -374,6 +449,7 @@ export function createPachinkoBoard(canvas, callbacks = {}) {
           Math.abs(b.y - START_POCKET.y) <= START_POCKET.h * 0.68
         ) {
           pocketFlash = 1;
+          stats.pocketHits += 1;
           spawnSparks(START_POCKET.x, START_POCKET.y, 12, '#fda4af', 120);
           const res = callbacks.onStartPocket?.();
           spawnFloat(
@@ -392,6 +468,7 @@ export function createPachinkoBoard(canvas, callbacks = {}) {
           Math.abs(b.y - ATTACKER.y) <= ATTACKER.h * 0.85
         ) {
           attackerFlash = 1;
+          stats.attackerHits += 1;
           spawnSparks(ATTACKER.x, ATTACKER.y, 14, '#fde047', 130);
           spawnFloat(ATTACKER.x - 6, ATTACKER.y - 12, '+15 球', '#fde047');
           callbacks.onAttackerHit?.();
@@ -408,12 +485,48 @@ export function createPachinkoBoard(canvas, callbacks = {}) {
       balls = aliveBalls;
     }
 
-    // 每個顯示幀記錄一次殘影座標（最多保留 5 格）
+    // 每個顯示幀：更新殘影軌跡＋執行多段式「位移量防卡球 Watchdog」
+    const survivors = [];
     for (let i = 0; i < balls.length; i += 1) {
       const b = balls[i];
       b.trail.push({ x: b.x, y: b.y });
       if (b.trail.length > 5) b.trail.shift();
+
+      if (!b.onRail) {
+        b.ghostTimer = Math.max(0, b.ghostTimer - dt);
+        const moved = Math.hypot(b.x - b.snapX, b.y - b.snapY);
+        if (moved > BALL_R * 1.4) {
+          b.snapX = b.x;
+          b.snapY = b.y;
+          b.stuckTime = 0;
+          b.unstickTries = 0;
+        } else {
+          b.stuckTime += dt;
+          if (b.stuckTime >= 0.8 && b.unstickTries === 0) {
+            // 第一段脫困（0.8s）：斜向微彈起推開
+            const dir = b.x < 40 ? 1 : (b.x > VW - 40 ? -1 : (Math.random() < 0.5 ? -1 : 1));
+            b.vx = dir * (95 + Math.random() * 55);
+            b.vy = -(75 + Math.random() * 45);
+            b.unstickTries = 1;
+            stats.stuckRescues += 1;
+          } else if (b.stuckTime >= 2.0) {
+            // 第二段脫困（2.0s）：忽略內部障礙碰撞 0.25s 向下滑落或安全回收
+            b.ghostTimer = 0.25;
+            b.stuckTime = 0;
+            b.snapX = b.x;
+            b.snapY = b.y;
+            b.unstickTries += 1;
+            stats.ghostRescues += 1;
+            b.vy = Math.max(b.vy, 170);
+            if (b.unstickTries >= 3) {
+              continue;
+            }
+          }
+        }
+      }
+      survivors.push(b);
     }
+    balls = survivors;
 
     for (const peg of pegs) peg.flash = Math.max(0, peg.flash - dt * 5.2);
     for (const wm of windmills) wm.flash = Math.max(0, wm.flash - dt * 4.2);
@@ -423,6 +536,7 @@ export function createPachinkoBoard(canvas, callbacks = {}) {
     attackerFlash = Math.max(0, attackerFlash - dt * 3.0);
     gateFlash = Math.max(0, gateFlash - dt * 3.2);
     launchFlash = Math.max(0, launchFlash - dt * 4.5);
+    roofFlash = Math.max(0, roofFlash - dt * 4.2);
 
     const nextS = [];
     for (const sp of sparks) {
@@ -522,6 +636,25 @@ export function createPachinkoBoard(canvas, callbacks = {}) {
     ctx.beginPath();
     ctx.roundRect(5, 336, 14, 14, 4);
     ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // LIVE STAGE 頂部金色人字形斜頂導流蓋（視覺＋碰撞完全一致）
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(LCD_ROOF_SEGS[0].x2, LCD_ROOF_SEGS[0].y2);
+    ctx.lineTo(LCD_ROOF_SEGS[0].x1, LCD_ROOF_SEGS[0].y1);
+    ctx.lineTo(LCD_ROOF_SEGS[1].x2, LCD_ROOF_SEGS[1].y2);
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.78)';
+    ctx.lineWidth = 6.5;
+    ctx.stroke();
+    ctx.strokeStyle = roofFlash > 0 ? '#ffffff' : '#d4af37';
+    ctx.lineWidth = 3.8;
+    ctx.stroke();
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 1.3;
     ctx.stroke();
     ctx.restore();
 
@@ -816,6 +949,7 @@ export function createPachinkoBoard(canvas, callbacks = {}) {
     lastTs = now;
     stepPhysics(dt);
     renderBoard();
+    canvas.__pkoStats = { activeBalls: balls.length, ...stats };
     rafId = window.requestAnimationFrame(loop);
   };
   rafId = window.requestAnimationFrame(loop);
@@ -825,6 +959,7 @@ export function createPachinkoBoard(canvas, callbacks = {}) {
     setAttackerOpen(open) { attackerOpen = Boolean(open); },
     setRushMode(rush) { rushMode = Boolean(rush); },
     spawnBonusWaterfall,
+    getStats() { return { activeBalls: balls.length, ...stats }; },
     resize,
     destroy() {
       alive = false;

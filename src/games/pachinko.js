@@ -49,6 +49,8 @@ let bonusActive = false;
 let pushActive = false;
 let pushResolver = null;
 let pushTimer = 0;
+let activeSpinId = 0;
+let spinStartedAt = 0;
 
 // 2-step Prize Counter -> TUC Exchange modal
 let exchangeModal = null; // null | { step: 'prize'|'tuc', info }
@@ -292,7 +294,31 @@ function rollHoldOrb() {
   return { tier, win };
 }
 
+function safePlayYakumono(opts) {
+  return Promise.race([
+    Promise.resolve(pachinkoFX.playYakumono(opts)).catch(() => {}),
+    new Promise((r) => timers?.setTimeout(r, 2600) ?? setTimeout(r, 2600))
+  ]);
+}
+
+function recoverStalledSpinIfNeeded() {
+  if ((spinning || bonusActive) && spinStartedAt > 0 && performance.now() - spinStartedAt > 9500) {
+    activeSpinId += 1;
+    spinStartedAt = 0;
+    spinning = false;
+    bonusActive = false;
+    pushActive = false;
+    pushResolver = null;
+    digitsRolling = [false, false, false];
+    dramaText = '';
+    updateDigitsUI();
+    updateConsoleUI();
+    if (holds.length > 0) maybeStartNextSpin();
+  }
+}
+
 function enqueueHold() {
+  recoverStalledSpinIfNeeded();
   audio.ballPocket();
   // 始動口入賞保底賞球 +3 顆
   ic.balls += 3;
@@ -350,113 +376,126 @@ async function maybeStartNextSpin() {
 
   const orb = holds.shift();
   updateHoldsUI();
-  spinning = true;
+  activeSpinId += 1;
+  const mySpinId = activeSpinId;
   const myToken = mountToken;
+  spinStartedAt = performance.now();
+  spinning = true;
 
-  const isReach = orb.win || ['green', 'red', 'gold', 'rainbow'].includes(orb.tier.id) || Math.random() < 0.24;
-  const targetNum = orb.win
-    ? (rushMode || Math.random() < 0.65 ? 7 : [1, 3, 5, 9][Math.floor(Math.random() * 4)])
-    : 1 + Math.floor(Math.random() * 9);
+  try {
+    const isReach = orb.win || ['green', 'red', 'gold', 'rainbow'].includes(orb.tier.id) || Math.random() < 0.24;
+    const targetNum = orb.win
+      ? (rushMode || Math.random() < 0.65 ? 7 : [1, 3, 5, 9][Math.floor(Math.random() * 4)])
+      : 1 + Math.floor(Math.random() * 9);
 
-  if (rushMode) {
-    rushLeft = Math.max(0, rushLeft - 1);
-    updateYakumonoUI();
-  }
-
-  lcdCtrl?.setState(rushMode ? 'fever' : 'spin', {
-    subtitle: rushMode ? `⚡ 確變 RUSH 右打中（剩 ${rushLeft} 轉）` : `保留消化中（期待度：${orb.tier.label}）`
-  });
-
-  digitsRolling = [true, true, true];
-  dramaText = '';
-  updateDigitsUI();
-
-  const speed = pachinkoFX.getSpeedFactor();
-  const spinStep = () => {
-    if (!containerRef || myToken !== mountToken || !spinning) return;
-    for (let i = 0; i < 3; i += 1) {
-      if (digitsRolling[i]) digits[i] = 1 + Math.floor(Math.random() * 9);
+    if (rushMode) {
+      rushLeft = Math.max(0, rushLeft - 1);
+      updateYakumonoUI();
     }
-    updateDigitsUI();
-    if (digitsRolling.some(Boolean)) {
-      timers.setTimeout(spinStep, 60);
-    }
-  };
-  spinStep();
 
-  // 左數字停
-  await new Promise((r) => timers.setTimeout(r, Math.round((rushMode ? 240 : 420) * speed)));
-  if (!containerRef || myToken !== mountToken) return;
-  digits[0] = targetNum;
-  digitsRolling[0] = false;
-  audio.reelStop(0);
-  updateDigitsUI();
-
-  // 右數字停
-  await new Promise((r) => timers.setTimeout(r, Math.round((rushMode ? 220 : 400) * speed)));
-  if (!containerRef || myToken !== mountToken) return;
-  digits[2] = isReach ? targetNum : ((targetNum + 1 + Math.floor(Math.random() * 7)) % 9) + 1;
-  digitsRolling[2] = false;
-  audio.reelStop(2);
-  updateDigitsUI();
-
-  if (isReach) {
-    ykState = 'reach';
-    updateYakumonoUI();
-    lcdCtrl?.setState('reach', {
-      subtitle: orb.tier.id === 'rainbow' ? '🌈 彩虹確定!! 100% 必中!' : '🚨 激熱聽牌！準備決戰!'
+    lcdCtrl?.setState(rushMode ? 'fever' : 'spin', {
+      subtitle: rushMode ? `⚡ 確變 RUSH 右打中（剩 ${rushLeft} 轉）` : `保留消化中（期待度：${orb.tier.label}）`
     });
 
-    const isHot = orb.win || ['red', 'gold', 'rainbow'].includes(orb.tier.id);
-    if (isHot && !rushMode) {
-      pachinkoFX.setAura(orb.tier.id === 'rainbow' ? 'rainbow' : 'red', 2400);
-      audio.pachinkoAlert();
-      dramaText = '🚨 警告！';
-      updateDigitsUI();
-      await new Promise((r) => timers.setTimeout(r, Math.round(420 * speed)));
-      if (!containerRef || myToken !== mountToken) return;
-      dramaText = '🔥 覺醒！';
-      updateDigitsUI();
-      await new Promise((r) => timers.setTimeout(r, Math.round(420 * speed)));
-      if (!containerRef || myToken !== mountToken) return;
-      dramaText = '⚔️ 決戰！快按 PUSH！';
-      updateDigitsUI();
+    digitsRolling = [true, true, true];
+    dramaText = '';
+    updateDigitsUI();
 
-      await awaitPushPress(Math.round(2800 * (speed < 1 ? 0.7 : 1)));
-      if (!containerRef || myToken !== mountToken) return;
+    const speed = pachinkoFX.getSpeedFactor();
+    const spinStep = () => {
+      if (!containerRef || myToken !== mountToken || mySpinId !== activeSpinId || !spinning) return;
+      for (let i = 0; i < 3; i += 1) {
+        if (digitsRolling[i]) digits[i] = 1 + Math.floor(Math.random() * 9);
+      }
+      updateDigitsUI();
+      if (digitsRolling.some(Boolean)) {
+        timers?.setTimeout(spinStep, 60);
+      }
+    };
+    spinStep();
+
+    // 左數字停
+    await new Promise((r) => timers?.setTimeout(r, Math.round((rushMode ? 240 : 420) * speed)));
+    if (!containerRef || myToken !== mountToken || mySpinId !== activeSpinId) return;
+    digits[0] = targetNum;
+    digitsRolling[0] = false;
+    audio.reelStop(0);
+    updateDigitsUI();
+
+    // 右數字停
+    await new Promise((r) => timers?.setTimeout(r, Math.round((rushMode ? 220 : 400) * speed)));
+    if (!containerRef || myToken !== mountToken || mySpinId !== activeSpinId) return;
+    digits[2] = isReach ? targetNum : ((targetNum + 1 + Math.floor(Math.random() * 7)) % 9) + 1;
+    digitsRolling[2] = false;
+    audio.reelStop(2);
+    updateDigitsUI();
+
+    if (isReach) {
+      ykState = 'reach';
+      updateYakumonoUI();
+      lcdCtrl?.setState('reach', {
+        subtitle: orb.tier.id === 'rainbow' ? '🌈 彩虹確定!! 100% 必中!' : '🚨 激熱聽牌！準備決戰!'
+      });
+
+      const isHot = orb.win || ['red', 'gold', 'rainbow'].includes(orb.tier.id);
+      if (isHot && !rushMode) {
+        pachinkoFX.setAura(orb.tier.id === 'rainbow' ? 'rainbow' : 'red', 2400);
+        audio.pachinkoAlert();
+        dramaText = '🚨 警告！';
+        updateDigitsUI();
+        await new Promise((r) => timers?.setTimeout(r, Math.round(420 * speed)));
+        if (!containerRef || myToken !== mountToken || mySpinId !== activeSpinId) return;
+        dramaText = '🔥 覺醒！';
+        updateDigitsUI();
+        await new Promise((r) => timers?.setTimeout(r, Math.round(420 * speed)));
+        if (!containerRef || myToken !== mountToken || mySpinId !== activeSpinId) return;
+        dramaText = '⚔️ 決戰！快按 PUSH！';
+        updateDigitsUI();
+
+        await awaitPushPress(Math.round(2800 * (speed < 1 ? 0.7 : 1)));
+        if (!containerRef || myToken !== mountToken || mySpinId !== activeSpinId) return;
+      } else {
+        await new Promise((r) => timers?.setTimeout(r, Math.round((rushMode ? 300 : 680) * speed)));
+        if (!containerRef || myToken !== mountToken || mySpinId !== activeSpinId) return;
+      }
+    }
+
+    // 中央數字揭曉
+    digits[1] = orb.win ? targetNum : ((targetNum % 9) + 1);
+    digitsRolling[1] = false;
+    audio.reelStop(1);
+    dramaText = '';
+    updateDigitsUI();
+
+    if (orb.win) {
+      await triggerBigWin(targetNum, myToken);
     } else {
-      await new Promise((r) => timers.setTimeout(r, Math.round((rushMode ? 300 : 680) * speed)));
-      if (!containerRef || myToken !== mountToken) return;
+      ykState = rushMode ? 'open' : '';
+      updateYakumonoUI();
+      if (rushMode && rushLeft === 0) {
+        rushMode = false;
+        boardCtrl?.setRushMode(false);
+        boardCtrl?.setAttackerOpen(false);
+        pachinkoFX.setFeverMode(false);
+        showToast(`⚡ RUSH 確變結束！本次共連莊 ${bonusStreak} 回`, 'info');
+        bonusStreak = 0;
+        lcdCtrl?.setState('idle', { subtitle: '回到通常模式，歡迎繼續挑戰！' });
+        updateConsoleUI();
+      }
     }
-  }
-
-  // 中央數字揭曉
-  digits[1] = orb.win ? targetNum : ((targetNum % 9) + 1);
-  digitsRolling[1] = false;
-  audio.reelStop(1);
-  dramaText = '';
-  updateDigitsUI();
-
-  if (orb.win) {
-    await triggerBigWin(targetNum, myToken);
-  } else {
-    ykState = rushMode ? 'open' : '';
-    updateYakumonoUI();
-    if (rushMode && rushLeft === 0) {
-      rushMode = false;
-      boardCtrl?.setRushMode(false);
-      boardCtrl?.setAttackerOpen(false);
-      pachinkoFX.setFeverMode(false);
-      showToast(`⚡ RUSH 確變結束！本次共連莊 ${bonusStreak} 回`, 'info');
-      bonusStreak = 0;
-      lcdCtrl?.setState('idle', { subtitle: '回到通常模式，歡迎繼續挑戰！' });
+  } finally {
+    if (mySpinId === activeSpinId) {
+      spinning = false;
+      bonusActive = false;
+      spinStartedAt = 0;
+      digitsRolling = [false, false, false];
+      dramaText = '';
+      updateDigitsUI();
       updateConsoleUI();
+      if (containerRef && view === 'machine' && myToken === mountToken && holds.length > 0) {
+        timers?.setTimeout(maybeStartNextSpin, rushMode ? 240 : 420);
+      }
     }
-  }
-
-  spinning = false;
-  if (containerRef && myToken === mountToken && holds.length > 0 && !bonusActive) {
-    timers.setTimeout(maybeStartNextSpin, rushMode ? 240 : 420);
   }
 }
 
@@ -467,58 +506,61 @@ async function triggerBigWin(num, myToken) {
   ykState = 'open';
   updateYakumonoUI();
 
-  const [bMin, bMax] = sp.bonusBalls;
-  const payoutBalls = bMin + Math.floor(Math.random() * (bMax - bMin + 1));
-  const enterRush = rushMode
-    ? Math.random() < sp.rushContinue
-    : (num % 2 === 1 || Math.random() < sp.rushEntry);
+  try {
+    const [bMin, bMax] = sp.bonusBalls;
+    const payoutBalls = bMin + Math.floor(Math.random() * (bMax - bMin + 1));
+    const enterRush = rushMode
+      ? Math.random() < sp.rushContinue
+      : (num % 2 === 1 || Math.random() < sp.rushEntry);
 
-  audio.kyuin();
-  audio.rushBeat();
-  boardCtrl?.setAttackerOpen(true);
-  boardCtrl?.setRushMode(true);
-  boardCtrl?.spawnBonusWaterfall(34);
-  fx.goldenRain(54);
-  lcdCtrl?.setState('win', {
-    title: '大當り!!',
-    subtitle: `BONUS ×${String(bonusStreak).padStart(2, '0')}！噴出 +${fmt(payoutBalls)} 球！`,
-    payout: payoutBalls
-  });
-
-  await pachinkoFX.playYakumono({
-    title: `${num}${num}${num} 大當り!!`,
-    subtitle: `+${fmt(payoutBalls)} 顆鋼珠瀑布噴出！`,
-    tier: 'rainbow',
-    duration: 1300
-  });
-  if (!containerRef || myToken !== mountToken) return;
-
-  ic.balls += payoutBalls;
-  saveIc();
-  updateBallHud();
-  showToast(`🎉 大當り！獲得 +${fmt(payoutBalls)} 顆鋼珠！`, 'gold');
-
-  if (enterRush) {
-    rushMode = true;
-    rushLeft = sp.rushSpins;
-    pachinkoFX.setFeverMode(true, {
-      combo: bonusStreak,
-      totalWin: ic.balls,
-      label: '確變 RUSH'
+    audio.kyuin();
+    audio.rushBeat();
+    boardCtrl?.setAttackerOpen(true);
+    boardCtrl?.setRushMode(true);
+    boardCtrl?.spawnBonusWaterfall(34);
+    fx.goldenRain(54);
+    lcdCtrl?.setState('win', {
+      title: '大當り!!',
+      subtitle: `BONUS ×${String(bonusStreak).padStart(2, '0')}！噴出 +${fmt(payoutBalls)} 球！`,
+      payout: payoutBalls
     });
-    showToast('👉 突入確變 RUSH！一鍵切至「右打」加速連莊！', 'gold');
-  } else {
-    rushMode = false;
-    rushLeft = 0;
-    boardCtrl?.setRushMode(false);
-    pachinkoFX.setFeverMode(false);
-    bonusStreak = 0;
-  }
 
-  boardCtrl?.setAttackerOpen(rushMode);
-  bonusActive = false;
-  updateYakumonoUI();
-  updateConsoleUI();
+    await safePlayYakumono({
+      title: `${num}${num}${num} 大當り!!`,
+      subtitle: `+${fmt(payoutBalls)} 顆鋼珠瀑布噴出！`,
+      tier: 'rainbow',
+      duration: 1300
+    });
+    if (!containerRef || myToken !== mountToken) return;
+
+    ic.balls += payoutBalls;
+    saveIc();
+    updateBallHud();
+    showToast(`🎉 大當り！獲得 +${fmt(payoutBalls)} 顆鋼珠！`, 'gold');
+
+    if (enterRush) {
+      rushMode = true;
+      rushLeft = sp.rushSpins;
+      pachinkoFX.setFeverMode(true, {
+        combo: bonusStreak,
+        totalWin: ic.balls,
+        label: '確變 RUSH'
+      });
+      showToast('👉 突入確變 RUSH！一鍵切至「右打」加速連莊！', 'gold');
+    } else {
+      rushMode = false;
+      rushLeft = 0;
+      boardCtrl?.setRushMode(false);
+      pachinkoFX.setFeverMode(false);
+      bonusStreak = 0;
+    }
+
+    boardCtrl?.setAttackerOpen(rushMode);
+  } finally {
+    bonusActive = false;
+    updateYakumonoUI();
+    updateConsoleUI();
+  }
 }
 
 // ---------- Continuous Ball Firing Loop ----------
@@ -528,6 +570,7 @@ function scheduleNextFire() {
     timers?.clearTimeout(fireTimer);
     fireTimer = 0;
   }
+  recoverStalledSpinIfNeeded();
   if (!containerRef || view !== 'machine' || stopHit || (!firing && !sliderFiring && !autoPlay)) return;
 
   // 若餘球歸零且籌碼足夠，自動借珠 125 顆立刻繼續打
@@ -977,6 +1020,12 @@ function destroyControllers() {
     timers?.clearTimeout(pushTimer);
     pushTimer = 0;
   }
+  activeSpinId += 1;
+  spinStartedAt = 0;
+  spinning = false;
+  bonusActive = false;
+  digitsRolling = [false, false, false];
+  dramaText = '';
   pushActive = false;
   pushResolver = null;
   boardCtrl?.destroy();
@@ -996,8 +1045,12 @@ export function mount(container) {
   sliderFiring = false;
   autoPlay = false;
   stopHit = false;
+  activeSpinId += 1;
+  spinStartedAt = 0;
   spinning = false;
   bonusActive = false;
+  digitsRolling = [false, false, false];
+  dramaText = '';
   render();
 
   walletUnsub = wallet.subscribe(() => {
