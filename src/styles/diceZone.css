@@ -1,0 +1,654 @@
+/* ========== 🎲 骰子專區（紅黑金賭桌質感 · 390×844 手機直式） ========== */
+
+.dz-hub-wrap,
+.dz-arena {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 6px 6px 8px;
+  gap: 6px;
+  background:
+    radial-gradient(ellipse at 50% 24%, #4f121e 0%, #26080f 56%, #0c0407 100%);
+  border: 2px solid #c99a3a;
+  border-radius: 12px;
+  box-shadow: inset 0 0 26px rgba(0, 0, 0, 0.58);
+  position: relative;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dz-hub-wrap {
+  overflow-y: auto;
+}
+
+.dz-hub-head,
+.dz-topbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 10px;
+  background: rgba(14, 4, 8, 0.72);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+}
+
+.dz-hub-title {
+  font-size: 17px;
+  font-weight: 900;
+  color: #fef08a;
+}
+
+.dz-hub-sub {
+  font-size: 10.5px;
+  color: #fecdd3;
+  font-weight: 700;
+}
+
+.dz-top-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.dz-icon-btn {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  color: #fef9c3;
+  font-size: 14px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dz-ante-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.38);
+  border: 1px solid rgba(250, 204, 21, 0.25);
+}
+
+.dz-ante-lbl {
+  font-size: 11px;
+  font-weight: 800;
+  color: #fde68a;
+  white-space: nowrap;
+}
+
+.dz-ante-chips {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  flex: 1;
+}
+
+.dz-ante-btn {
+  min-height: 44px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.dz-ante-btn.active {
+  background: linear-gradient(135deg, #f59e0b, #b45309);
+  border-color: #fef08a;
+  color: #fff;
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.45);
+}
+
+.dz-hub-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  padding-bottom: 6px;
+}
+
+.dz-mode-card {
+  padding: 8px;
+  border-radius: 14px;
+  background: linear-gradient(160deg, rgba(64, 15, 24, 0.94), rgba(20, 7, 11, 0.96));
+  border: 1.5px solid rgba(250, 204, 21, 0.3);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.dz-mc-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.dz-mc-icon { font-size: 22px; }
+.dz-mc-tag {
+  font-size: 9px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(245, 197, 66, 0.18);
+  color: #fde68a;
+}
+
+.dz-mc-title { font-size: 13px; font-weight: 900; color: #fff; }
+.dz-mc-desc { font-size: 10px; line-height: 1.32; color: #fecdd3; flex: 1; }
+
+.dz-mc-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.dz-mc-btn {
+  min-height: 44px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 900;
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+}
+
+.dz-mc-btn.solo {
+  background: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+}
+
+.dz-mc-btn.pvp {
+  background: linear-gradient(135deg, #f59e0b, #b45309);
+  border-color: #fef08a;
+  color: #1f1400;
+}
+
+/* ══ 3D 立體象牙白骰子 ══ */
+.dz-die {
+  display: inline-grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  padding: 4px;
+  border-radius: 8px;
+  background: linear-gradient(145deg, #fffef8 0%, #f0e8d2 72%, #d4c6a5 100%);
+  border: 1.5px solid #b5a580;
+  box-shadow: 0 3px 0 #7a6a4a, 0 5px 10px rgba(0, 0, 0, 0.42), inset 0 1px 2px #fff;
+  position: relative;
+  flex-shrink: 0;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.dz-die.sz-xs { width: 22px; height: 22px; padding: 2px; border-radius: 5px; box-shadow: 0 2px 0 #7a6a4a; }
+.dz-die.sz-sm { width: 30px; height: 30px; padding: 3px; border-radius: 6px; }
+.dz-die.sz-md { width: 42px; height: 42px; padding: 4px; }
+.dz-die.sz-lg { width: 52px; height: 52px; padding: 5px; border-radius: 10px; }
+
+.dz-die.hidden {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(145deg, #991b1b, #450a0a);
+  border-color: #fde047;
+  color: #fef08a;
+  font-weight: 900;
+  font-size: 16px;
+}
+
+.dz-die.selected {
+  transform: translateY(-6px);
+  border-color: #38bdf8;
+  box-shadow: 0 6px 0 #0369a1, 0 0 12px rgba(56, 189, 248, 0.85);
+}
+
+.dz-die.locked {
+  border-color: #f59e0b;
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.78);
+}
+
+.dz-die.highlight {
+  border-color: #34d399;
+  box-shadow: 0 0 14px rgba(52, 211, 153, 0.95), 0 0 6px #fde047;
+  transform: scale(1.1);
+}
+
+.dz-die.dim { opacity: 0.35; }
+
+.dz-die.shaking {
+  animation: dzDieRoll 0.42s ease-in-out infinite;
+}
+
+@keyframes dzDieRoll {
+  0%, 100% { transform: rotate(-14deg) translateY(0); }
+  50% { transform: rotate(14deg) translateY(-5px); }
+}
+
+.dz-pip {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  place-self: center;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+.dz-die.sz-xs .dz-pip { width: 3.5px; height: 3.5px; }
+.dz-die.sz-sm .dz-pip { width: 4.5px; height: 4.5px; }
+.dz-die.sz-lg .dz-pip { width: 8px; height: 8px; }
+.dz-pip.big { width: 11px; height: 11px; }
+.dz-die.sz-xs .dz-pip.big { width: 6px; height: 6px; }
+.dz-die.sz-sm .dz-pip.big { width: 8px; height: 8px; }
+.dz-pip.red { background: radial-gradient(circle at 30% 30%, #ff6b6b, #b91c1c); }
+.dz-pip.blk { background: radial-gradient(circle at 30% 30%, #334155, #090d16); }
+.dz-pip-empty { display: block; }
+
+.dz-lock-dot {
+  position: absolute;
+  top: -6px;
+  right: -5px;
+  font-style: normal;
+  font-size: 11px;
+}
+
+/* ══ 深紅鑲金立體骰盅 ══ */
+.dz-cup-stage {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 110px;
+  min-height: 64px;
+}
+
+.dz-cup-inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.dz-cup-lid {
+  position: absolute;
+  inset: -4px;
+  border-radius: 16px 16px 8px 8px;
+  background: linear-gradient(155deg, #991b1b 0%, #5b0c16 65%, #2b050a 100%);
+  border: 2px solid #fde047;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.65), inset 0 2px 6px rgba(255, 255, 255, 0.25);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+  z-index: 3;
+}
+
+.dz-cup-rim {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 5px;
+  background: linear-gradient(90deg, #78350f, #fde047, #78350f);
+}
+
+.dz-cup-emblem { font-size: 20px; }
+.dz-cup-lbl { font-size: 9.5px; color: #fef08a; font-weight: 900; }
+
+.dz-cup-stage.lifted .dz-cup-lid {
+  transform: translateY(-54px) scale(0.84) rotate(-8deg);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.dz-cup-stage.shaking .dz-cup-lid {
+  animation: dzCupShake 0.14s linear infinite;
+}
+
+@keyframes dzCupShake {
+  0%, 100% { transform: translateX(-6px) rotate(-6deg); }
+  50% { transform: translateX(6px) rotate(6deg); }
+}
+
+/* ══ 台灣復古公雞大瓷碗 ══ */
+.dz-bowl-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 6px 0;
+}
+
+.dz-bowl-ceramic {
+  width: min(86%, 270px);
+  aspect-ratio: 1.55 / 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse at 50% 42%, #fffef7 0%, #f1ece1 68%, #cbd5e1 100%);
+  border: 6px solid #dc2626;
+  box-shadow:
+    inset 0 12px 26px rgba(15, 23, 42, 0.25),
+    0 0 0 3px #fde047,
+    0 12px 24px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  position: relative;
+}
+
+.dz-bowl-pattern {
+  font-size: 10px;
+  font-weight: 900;
+  color: #b91c1c;
+  opacity: 0.72;
+}
+
+.dz-bowl-dice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dz-bowl-wrap.rolling .dz-bowl-dice {
+  animation: dzCupShake 0.12s linear infinite;
+}
+
+/* ══ 通用座位與資訊條 ══ */
+.dz-seats-row {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.dz-seat-pill {
+  padding: 5px 6px;
+  border-radius: 10px;
+  background: rgba(12, 4, 8, 0.72);
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  font-size: 10px;
+  color: #f8fafc;
+}
+
+.dz-seat-pill.active {
+  border-color: #fde047;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.45);
+}
+
+.dz-seat-pill.me {
+  background: rgba(69, 26, 3, 0.45);
+}
+
+.dz-seat-name {
+  font-weight: 900;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dz-seat-sub {
+  font-size: 9.5px;
+  color: #fde68a;
+  font-weight: 700;
+}
+
+.dz-status-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.48);
+  border: 1px solid rgba(250, 204, 21, 0.25);
+  font-size: 11px;
+  font-weight: 800;
+  color: #fef08a;
+}
+
+.dz-stage-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.dz-controls-box {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 12px;
+  background: rgba(12, 4, 8, 0.85);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+}
+
+.dz-btn-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.dz-btn-row > button {
+  flex: 1;
+  min-height: 44px;
+  font-size: 12.5px;
+  font-weight: 900;
+}
+
+/* 吹牛專用喊點控制 */
+.dz-liar-bid-banner {
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: linear-gradient(90deg, rgba(127, 29, 29, 0.88), rgba(69, 10, 10, 0.88));
+  border: 1.5px solid #fde047;
+  text-align: center;
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #fef9c3;
+}
+
+.dz-stepper-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.dz-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 2px 4px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.dz-stepper button {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fef08a;
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.dz-stepper span {
+  font-size: 12px;
+  font-weight: 900;
+  color: #fff;
+  text-align: center;
+}
+
+.dz-call-btn {
+  animation: dzAlertPulse 0.9s infinite alternate;
+}
+
+@keyframes dzAlertPulse {
+  from { box-shadow: 0 0 8px rgba(239, 68, 68, 0.55); }
+  to { box-shadow: 0 0 18px rgba(248, 113, 113, 0.95); }
+}
+
+/* 骰寶押注盤 */
+.dz-sicbo-dome {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 14px;
+  background: radial-gradient(circle, rgba(254, 240, 138, 0.16), rgba(0, 0, 0, 0.5));
+  border: 1.5px solid #fde047;
+}
+
+.dz-sicbo-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.dz-sicbo-grid.sums {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.dz-sicbo-grid.triples {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.dz-bet-cell {
+  min-height: 44px;
+  padding: 2px 3px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(250, 204, 21, 0.3);
+  color: #f8fafc;
+  font-size: 10px;
+  font-weight: 800;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.1;
+}
+
+.dz-bet-cell.has-bet {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.4), rgba(180, 83, 9, 0.5));
+  border-color: #fef08a;
+  color: #fef9c3;
+}
+
+.dz-bet-cell small {
+  font-size: 8.5px;
+  color: #fde68a;
+}
+
+/* 快捷挑釁氣泡 */
+.dz-chat-bar {
+  flex-shrink: 0;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 1px 0;
+}
+.dz-chat-bar::-webkit-scrollbar { display: none; }
+
+.dz-chat-pill {
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(250, 204, 21, 0.25);
+  color: #fef3c7;
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.dz-chat-bubble {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fef08a, #f59e0b);
+  color: #1f1400;
+  font-size: 12px;
+  font-weight: 900;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+  max-width: 92%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 骰子列表置中 */
+.dz-dice-tray {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px 4px;
+}
+
+.dz-dice-btn {
+  background: transparent;
+  padding: 0;
+  border: none;
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dz-tag-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(250, 204, 21, 0.18);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  color: #fef08a;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.lobby-dice-cta {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #7f1d1d, #450a0a);
+  border: 1.5px solid #fde047;
+  color: #fef9c3;
+  font-size: 12.5px;
+  font-weight: 900;
+  box-shadow: 0 4px 14px rgba(127, 29, 29, 0.55);
+}

@@ -12,6 +12,7 @@ import './styles/cardGames.css';
 import './styles/pvp.css';
 import './styles/xiangqi.css';
 import './styles/twMahjong.css';
+import './styles/diceZone.css';
 
 import { wallet } from './core/wallet.js';
 import { audio, initAudioUnlock } from './core/audio.js';
@@ -42,6 +43,7 @@ import * as monopolyGame from './games/monopoly.js';
 import * as adventureGame from './games/adventure.js';
 import * as pvpLobbyGame from './games/pvpLobby.js';
 import * as xiangqiHubGame from './games/xiangqi/xiangqiHub.js';
+import * as diceHubGame from './games/dice/diceHub.js';
 
 const CASINO_SUBS = [
   { id: 'slot', label: '🥟 餃子拉霸', mod: slotGame },
@@ -55,7 +57,8 @@ const CASINO_SUBS = [
   { id: 'chinesepoker', label: '🃏 十三支', mod: chinesePokerGame },
   { id: 'solitaire', label: '🃏 經典接龍', mod: solitaireGame },
   { id: 'mahjong', label: '🀄 台灣麻將', mod: mahjongGame },
-  { id: 'xiangqi', label: '♟️ 象棋專區', mod: xiangqiHubGame }
+  { id: 'xiangqi', label: '♟️ 象棋專區', mod: xiangqiHubGame },
+  { id: 'dice', label: '🎲 骰子專區', mod: diceHubGame }
 ];
 
 const NAV_TABS = [
@@ -246,6 +249,7 @@ function resolveModule(tab, sub) {
   if (tab === 'lobby') return lobbyGame;
   if (tab === 'pvp') return pvpLobbyGame;
   if (tab === 'xiangqi') return xiangqiHubGame;
+  if (tab === 'dice') return diceHubGame;
   if (tab === 'monopoly') return monopolyGame;
   if (tab === 'adventure') return adventureGame;
   const found = CASINO_SUBS.find((s) => s.id === sub) || CASINO_SUBS[0];

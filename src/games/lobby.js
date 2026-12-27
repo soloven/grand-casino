@@ -167,7 +167,7 @@ const GAMES = [
     icon: '⚔️',
     tag: '即時連線・AI補位',
     title: '多人對戰大廳',
-    desc: '全館 17 款 2～4 人開房 PK、錦標賽與 AI 自動補位',
+    desc: '全館 22 款 2～4 人開房 PK、錦標賽與 AI 自動補位',
     a: '#6d28d9',
     b: '#3b0764'
   },
@@ -181,6 +181,17 @@ const GAMES = [
     desc: '大盤象棋、台灣暗棋、象棋麻將、揭棋、10關殘局與三張比大',
     a: '#6b2c12',
     b: '#2a0f06'
+  },
+  {
+    id: 'dice',
+    tab: 'dice',
+    sub: null,
+    icon: '🎲',
+    tag: '6 大玩法・紅黑金',
+    title: '骰子專區',
+    desc: '吹牛、比大小、台灣十八啦、澳門骰寶、貪心骰子與骰子梭哈',
+    a: '#6b1122',
+    b: '#26060d'
   },
   {
     id: 'stock',
@@ -226,10 +237,13 @@ export function mount(container, { navigate }) {
           </div>
 
           <button type="button" class="lobby-pvp-cta" id="lobby-pvp-btn">
-            ⚔️ 多人對戰大廳（全館 17 款・AI 自動補位）
+            ⚔️ 多人對戰大廳（全館 22 款・AI 自動補位）
           </button>
           <button type="button" class="lobby-xq-cta" id="lobby-xq-btn">
             🏮 ♟️ 象棋專區（6 大玩法・單人 AI / 連線開房）
+          </button>
+          <button type="button" class="lobby-dice-cta" id="lobby-dice-btn">
+            🎲 骰子專區（6 大玩法・吹牛／十八啦／骰寶）
           </button>
 
           <div class="lobby-brand">
@@ -274,7 +288,7 @@ export function mount(container, { navigate }) {
         ` : ''}
 
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
-          <div class="lobby-section-title">🎯 精選遊戲館（共 16 款）</div>
+          <div class="lobby-section-title">🎯 精選遊戲館（共 17 款）</div>
           <div style="display:flex;gap:6px;">
             <button type="button" class="btn-gold" id="lobby-lb-btn" style="padding:0 10px;font-size:12px;white-space:nowrap;">🏆 全服富豪榜</button>
             <button type="button" class="btn-dark" id="lobby-preview-fx-btn" style="padding:0 10px;font-size:12px;white-space:nowrap;">🎆 預覽</button>
@@ -333,6 +347,11 @@ export function mount(container, { navigate }) {
     container.querySelector('#lobby-xq-btn')?.addEventListener('click', () => {
       audio.chessClack();
       navigate('xiangqi');
+    });
+
+    container.querySelector('#lobby-dice-btn')?.addEventListener('click', () => {
+      audio.diceCupShake();
+      navigate('dice');
     });
 
     container.querySelector('#lobby-profile-btn')?.addEventListener('click', () => {

@@ -995,5 +995,32 @@ export const audio = {
     // 🚨 將軍！警示鐘鑼聲
     tone({ freq: 660, endFreq: 640, dur: 0.24, type: 'triangle', gain: 0.17 });
     tone({ freq: 990, endFreq: 960, dur: 0.3, type: 'sine', gain: 0.12, delay: 0.08 });
+  },
+
+  diceCupShake() {
+    // 骰子在深紅骰盅內喀啦喀啦搖晃聲
+    for (let i = 0; i < 6; i += 1) {
+      const d = i * 0.058 + Math.random() * 0.015;
+      const baseF = 620 + Math.random() * 280;
+      tone({ freq: baseF, endFreq: baseF * 0.55, dur: 0.032, type: 'triangle', gain: 0.11, delay: d });
+      noiseBurst({ dur: 0.02, gain: 0.065, cutoff: 2600 + Math.random() * 1400, delay: d });
+    }
+  },
+
+  diceCupLift() {
+    // 開盅啪一聲
+    tone({ freq: 220, endFreq: 88, dur: 0.09, type: 'sine', gain: 0.22 });
+    noiseBurst({ dur: 0.038, gain: 0.13, cutoff: 3200 });
+  },
+
+  diceBowlRoll() {
+    // 台灣十八啦：公雞大瓷碗清脆滾骰聲
+    const gaps = [0, 0.065, 0.125, 0.195, 0.28, 0.38, 0.5];
+    gaps.forEach((d, idx) => {
+      const f = 1520 + Math.random() * 1180;
+      const g = Math.max(0.03, 0.13 - idx * 0.014);
+      tone({ freq: f, endFreq: f * 0.88, dur: 0.048, type: 'sine', gain: g, delay: d });
+      noiseBurst({ dur: 0.016, gain: g * 0.45, cutoff: 4800, delay: d });
+    });
   }
 };

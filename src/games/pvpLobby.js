@@ -24,7 +24,12 @@ import { createInitialBlackjackState, mountBlackjackPvp } from './pvp/blackjackP
 import { createInitialMahjongState, mountMahjongPvp } from './pvp/mahjongPvp.js';
 import { createInitialTwMahjongState, mountTaiwanMahjong } from './mahjong/taiwanMahjong.js';
 import { TW_STAKE_PRESETS } from './mahjong/twRules.js';
-import { createInitialDuelState, mountDuelPvp } from './pvp/duelPvp.js';
+import { createInitialLiarState, mountLiarsDice } from './dice/liarsDice.js';
+import { createInitialHighLowState, mountDiceHighLow } from './dice/diceHighLow.js';
+import { createInitialSibalaState, mountSibala } from './dice/sibala.js';
+import { createInitialSicBoState, mountSicBo } from './dice/sicBo.js';
+import { createInitialGreedState, mountGreedDice } from './dice/greedDice.js';
+import { createInitialDicePokerState, mountDicePoker } from './dice/dicePoker.js';
 import { createInitialStockPvpState, mountStockPvp } from './pvp/stockPvp.js';
 import { createInitialClassicPvpState, mountClassicXiangqi } from './xiangqi/classicXiangqi.js';
 import { createInitialBanqiPvpState, mountBanqi } from './xiangqi/banqi.js';
@@ -55,7 +60,12 @@ function buildInitialGameState(gameId, room) {
   if (gameId === 'blackjack_pvp') return createInitialBlackjackState(room);
   if (gameId === 'mahjong_pvp') return createInitialMahjongState(room);
   if (gameId === 'mahjong_tw4') return createInitialTwMahjongState(room);
-  if (gameId === 'duel_pvp') return createInitialDuelState(room);
+  if (gameId === 'dice_liar') return createInitialLiarState(room);
+  if (gameId === 'dice_highlow') return createInitialHighLowState(room);
+  if (gameId === 'dice_sibala') return createInitialSibalaState(room);
+  if (gameId === 'dice_sicbo') return createInitialSicBoState(room);
+  if (gameId === 'dice_greed') return createInitialGreedState(room);
+  if (gameId === 'dice_poker') return createInitialDicePokerState(room);
   if (gameId === 'stock_pvp') return createInitialStockPvpState(room);
   if (gameId === 'xiangqi_classic') return createInitialClassicPvpState(room);
   if (gameId === 'xiangqi_banqi') return createInitialBanqiPvpState(room);
@@ -79,6 +89,7 @@ let createMax = 4;
 let createAnte = 500;
 let createTwStake = TW_STAKE_PRESETS[1];
 let createAutoAI = true;
+let createPrivate = false;
 let openRooms = [];
 let activeCode = null;
 let activeRoom = null;
@@ -198,8 +209,18 @@ function mountActiveMatch(room) {
     activeCtrl = mountMahjongPvp(shell, { room, myUid, onFinish, onLeave });
   } else if (room.gameId === 'mahjong_tw4') {
     activeCtrl = mountTaiwanMahjong(shell, { mode: 'pvp', room, myUid, onLeave });
-  } else if (room.gameId === 'duel_pvp') {
-    activeCtrl = mountDuelPvp(shell, { room, myUid, onFinish, onLeave });
+  } else if (room.gameId === 'dice_liar') {
+    activeCtrl = mountLiarsDice(shell, { mode: 'pvp', room, myUid, onFinish, onLeave });
+  } else if (room.gameId === 'dice_highlow') {
+    activeCtrl = mountDiceHighLow(shell, { mode: 'pvp', room, myUid, onFinish, onLeave });
+  } else if (room.gameId === 'dice_sibala') {
+    activeCtrl = mountSibala(shell, { mode: 'pvp', room, myUid, onFinish, onLeave });
+  } else if (room.gameId === 'dice_sicbo') {
+    activeCtrl = mountSicBo(shell, { mode: 'pvp', room, myUid, onLeave });
+  } else if (room.gameId === 'dice_greed') {
+    activeCtrl = mountGreedDice(shell, { mode: 'pvp', room, myUid, onFinish, onLeave });
+  } else if (room.gameId === 'dice_poker') {
+    activeCtrl = mountDicePoker(shell, { mode: 'pvp', room, myUid, onFinish, onLeave });
   } else if (room.gameId === 'stock_pvp') {
     activeCtrl = mountStockPvp(shell, { room, myUid, onFinish, onLeave });
   } else if (room.gameId === 'xiangqi_classic') {
@@ -282,6 +303,10 @@ function renderBrowse() {
           <span>🤖 空位自動由 AI 補滿</span>
           <b>${createAutoAI ? '✅ 開啟' : '關閉'}</b>
         </button>
+        <button type="button" class="pvp-ai-toggle ${createPrivate ? '' : 'on'}" id="pvp-private-btn">
+          <span>${createPrivate ? '🔒 私密房（僅房號加入）' : '🌐 公開房（大廳可見）'}</span>
+          <b>${createPrivate ? '私密' : '公開'}</b>
+        </button>
         <div class="pvp-split-hint">${gDef.directSettle ? `🀄 正宗算台直接結算：底 $${fmt(createTwStake.base)} ＋ 台數 × $${fmt(createTwStake.tai)}` : getPrizeSplitText(createMax, createAnte)}</div>
         <button type="button" class="btn-gold pvp-cta-btn" id="pvp-create-btn">${gDef.directSettle ? `🚀 建立四人麻將房（${createTwStake.label}）` : `🚀 建立房間（底注 $${fmt(createAnte)}）`}</button>
       </section>
@@ -358,6 +383,11 @@ function renderBrowse() {
     createAutoAI = !createAutoAI;
     render();
   });
+  rootEl.querySelector('#pvp-private-btn')?.addEventListener('click', () => {
+    audio.btn();
+    createPrivate = !createPrivate;
+    render();
+  });
   rootEl.querySelector('#pvp-create-btn')?.addEventListener('click', async () => {
     audio.btn();
     const res = await roomService.createRoom({
@@ -365,6 +395,7 @@ function renderBrowse() {
       maxPlayers: createMax,
       ante: createAnte,
       autoFillAI: createAutoAI,
+      isPrivate: createPrivate,
       twStake: gDef.directSettle ? createTwStake : null
     });
     if (!res.ok) { showToast(res.error, 'error'); return; }

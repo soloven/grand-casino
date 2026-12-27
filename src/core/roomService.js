@@ -27,10 +27,11 @@ export const AI_BACKFILL_POOL = [
 ];
 
 export const PVP_CATEGORIES = [
-  { id: 'turn', label: '⚔️ 回合(5)', short: '回合混戰' },
-  { id: 'tourney', label: '🏆 機台(5)', short: '機台錦標賽' },
-  { id: 'strategy', label: '📈 策略(2)', short: '策略競速' },
-  { id: 'xiangqi', label: '♟️ 象棋(5)', short: '象棋專區' }
+  { id: 'turn', label: '⚔️回合', short: '回合混戰' },
+  { id: 'dice', label: '🎲骰子', short: '骰子專區' },
+  { id: 'tourney', label: '🏆機台', short: '機台錦標賽' },
+  { id: 'strategy', label: '📈策略', short: '策略競速' },
+  { id: 'xiangqi', label: '♟️象棋', short: '象棋專區' }
 ];
 
 export const PVP_GAMES = [
@@ -80,16 +81,73 @@ export const PVP_GAMES = [
     directSettle: true,
     modeTag: '4 人 16 張'
   },
+  // 分類 D：🎲 骰子專區（取代原極速賭神對決）
   {
-    id: 'duel_pvp',
-    category: 'turn',
-    icon: '🎲',
-    title: '極速賭神對決',
-    short: '賭神對決',
-    desc: '三小局（雙骰→拉霸→決勝骰），總分最高奪冠',
+    id: 'dice_liar',
+    category: 'dice',
+    icon: '🤥',
+    title: '吹牛（大話骰）',
+    short: '吹牛',
+    desc: '2～4 人藏盅心理戰、1點萬能(飛/齋)與同步抓吹牛',
     allowedCounts: [2, 4],
     defaultCount: 4,
-    modeTag: '3 局積分'
+    modeTag: '2～4 人心理'
+  },
+  {
+    id: 'dice_highlow',
+    category: 'dice',
+    icon: '🎲',
+    title: '骰子比大小',
+    short: '比大小',
+    desc: '3 顆 2明1暗、加碼 ×2、豹子＞順子＞對子',
+    allowedCounts: [2, 4],
+    defaultCount: 4,
+    modeTag: '2～4 人極速'
+  },
+  {
+    id: 'dice_sibala',
+    category: 'dice',
+    icon: '🥣',
+    title: '台灣十八啦',
+    short: '十八啦',
+    desc: '香腸攤公雞大瓷碗甩 4 骰，一色豹子 ×2、無面重丟',
+    allowedCounts: [2, 4],
+    defaultCount: 4,
+    modeTag: '2～4 人夜市'
+  },
+  {
+    id: 'dice_sicbo',
+    category: 'dice',
+    icon: '🏮',
+    title: '澳門骰寶',
+    short: '澳門骰寶',
+    desc: '15 秒同桌押注大小單雙、圍骰 1:24/1:150 與總和',
+    allowedCounts: [2, 4],
+    defaultCount: 4,
+    directSettle: true,
+    modeTag: '直接結算'
+  },
+  {
+    id: 'dice_greed',
+    category: 'dice',
+    icon: '🔥',
+    title: '貪心骰子（Farkle）',
+    short: '貪心骰子',
+    desc: '6 骰見好就收 vs 繼續拚，HOT DICE 爆衝搶 2,000 分',
+    allowedCounts: [2, 4],
+    defaultCount: 4,
+    modeTag: '2～4 人搶分'
+  },
+  {
+    id: 'dice_poker',
+    category: 'dice',
+    icon: '⛵',
+    title: '骰子梭哈（快艇）',
+    short: '骰子梭哈',
+    desc: '5 骰鎖定重搖 2 次，五條快艇＞四條＞葫蘆',
+    allowedCounts: [2, 4],
+    defaultCount: 4,
+    modeTag: '2～4 人鎖定'
   },
   // 分類 B：機台限時／限轉錦標賽
   {
@@ -344,7 +402,7 @@ window.addEventListener('storage', (e) => {
 function filterOpenRooms(rawMap) {
   const now = Date.now();
   return Object.values(rawMap || {})
-    .filter((r) => r && r.code && r.status === 'waiting' && (now - (r.createdAt || now)) < STALE_ROOM_MS)
+    .filter((r) => r && r.code && !r.isPrivate && r.status === 'waiting' && (now - (r.createdAt || now)) < STALE_ROOM_MS)
     .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 }
 
@@ -399,7 +457,7 @@ export function getPrizeSplitText(maxPlayers, ante) {
 }
 
 // ── 房間 CRUD ──
-async function createRoom({ gameId, maxPlayers = 4, ante = 500, autoFillAI = true, twStake = null } = {}) {
+async function createRoom({ gameId, maxPlayers = 4, ante = 500, autoFillAI = true, twStake = null, isPrivate = false } = {}) {
   const gDef = PVP_GAME_MAP[gameId];
   if (!gDef) return { ok: false, error: '無效的對戰遊戲模式' };
   const safeMax = gDef.allowedCounts.includes(Number(maxPlayers)) ? Number(maxPlayers) : gDef.defaultCount;
@@ -433,6 +491,7 @@ async function createRoom({ gameId, maxPlayers = 4, ante = 500, autoFillAI = tru
         maxPlayers: safeMax,
         ante: safeAnte,
         twStake: safeTwStake,
+        isPrivate: Boolean(isPrivate),
         autoFillAI: Boolean(autoFillAI),
         hostUid: myUid,
         status: 'waiting',
@@ -475,6 +534,7 @@ async function createRoom({ gameId, maxPlayers = 4, ante = 500, autoFillAI = tru
     maxPlayers: safeMax,
     ante: safeAnte,
     twStake: safeTwStake,
+    isPrivate: Boolean(isPrivate),
     autoFillAI: Boolean(autoFillAI),
     hostUid: myUid,
     status: 'waiting',
