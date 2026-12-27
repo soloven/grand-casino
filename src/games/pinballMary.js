@@ -108,12 +108,15 @@ function saveState(s) {
 
 let cleanupFn = null;
 
-export function mount(container) {
+export function mount(container, opts = {}) {
   if (cleanupFn) cleanupFn();
+  const tournamentCtx = opts?.tournament || null;
   lcdStage.preloadAssets();
 
   const timers = createTimers();
-  const state = loadState();
+  const state = tournamentCtx
+    ? { balls: 9999, score: 0, betMult: 1, multLevel: 0, greenCharge: 0, giftCharge: 0, autoMeter: 0, pendingMarySpins: 0, nextGiftIdx: 0, giftCollection: {}, autoShoot: false }
+    : loadState();
   let physics = null;
   let spinning = false;
   let autoShoot = false;
@@ -323,7 +326,7 @@ export function mount(container) {
   }
 
   function updateUI() {
-    saveState(state);
+    if (!tournamentCtx) saveState(state);
     ledScoreEl.textContent = fmt(state.score);
     ledBallsEl.textContent = String(state.balls);
 
@@ -453,15 +456,19 @@ export function mount(container) {
     state.giftCollection[gift.id] = (state.giftCollection[gift.id] || 0) + 1;
     activeDroppingIdx = idx;
 
-    wallet.credit(payout);
-    if (idx === 2 || payout >= 1000) {
-      onlineService.publishAnnouncement({
-        game: '台灣彈珠台',
-        amount: payout,
-        text: `🎁 恭喜【${onlineService.getState().profile.nickname}】在【台灣彈珠台】掉落 ${gift.num}${gift.name}，狂贏 +${fmt(payout)} 籌碼！`
-      });
+    if (tournamentCtx) {
+      tournamentCtx.addScore(payout, `🎁 ${onlineService.getState().profile.nickname} 掉落 ${gift.num}${gift.name} (+${fmt(payout)})！`);
+    } else {
+      wallet.credit(payout);
+      if (idx === 2 || payout >= 1000) {
+        onlineService.publishAnnouncement({
+          game: '台灣彈珠台',
+          amount: payout,
+          text: `🎁 恭喜【${onlineService.getState().profile.nickname}】在【台灣彈珠台】掉落 ${gift.num}${gift.name}，狂贏 +${fmt(payout)} 籌碼！`
+        });
+      }
+      onlineService.flushWalletSync();
     }
-    onlineService.flushWalletSync();
     audio.giftDropFanfare();
     fx.coinBurst(idx === 2 ? 32 : 18);
     if (idx === 2) {
@@ -622,6 +629,7 @@ export function mount(container) {
     const gained = Math.round(hole.pts * activeMult * state.betMult * hotFactor * fMult);
     state.score += gained;
     state.autoMeter += gained;
+    if (tournamentCtx) tournamentCtx.addScore(gained);
 
     audio.pinballHole(hole.kind);
     const hotPrefix = `${fMult > 1 ? `🔥×${fMult} ` : ''}${hole.hot ? '🔥2×金洞 ' : ''}`;

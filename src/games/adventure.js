@@ -49,8 +49,11 @@ let enemyFloat = null;
 let playerFloat = null;
 let showBagModal = false;
 let showResetConfirm = false;
+let tournamentCtx = null;
+let tourneyScore = 0;
 
 function persist() {
+  if (tournamentCtx) return;
   persistTowerSave(save);
 }
 
@@ -916,6 +919,10 @@ function checkEnemyDefeated() {
 
   if (save.activeNodeType === 'boss') {
     save.view = 'victory';
+    if (tournamentCtx) {
+      tourneyScore += 1500;
+      tournamentCtx.updateProgress({ floor: 7, score: tourneyScore, bossDefeated: true, feedMsg: '👑 有玩家率先擊敗第 7 層 Boss！' });
+    }
     audio.kyuin();
     pachinkoFX.playYakumono({ title: '👑 稱霸賭神之塔!!', subtitle: `獎金 +${fmt(reward)} 籌碼`, tier: 'rainbow' });
     lcdStage.showPopup({ state: 'fever', title: 'TOWER CLEAR!', subtitle: `通關賞金 +${fmt(reward)}！`, payout: reward, duration: 1800 });
@@ -926,6 +933,11 @@ function checkEnemyDefeated() {
   }
 
   const isElite = save.activeNodeType === 'elite';
+  if (tournamentCtx) {
+    const fl = currentFloorNumber();
+    tourneyScore += isElite ? 450 : 200;
+    tournamentCtx.updateProgress({ floor: fl, score: tourneyScore, feedMsg: isElite ? `💀 擊敗第 ${fl} 層精英 (+450)！` : '' });
+  }
   save.relicChoices = pickRelicChoices(save, 3, isElite);
   save.view = 'relic-pick';
   audio.bigWin();
@@ -1485,17 +1497,19 @@ function bindEvents() {
   });
 }
 
-export function mount(container) {
+export function mount(container, opts = {}) {
   containerRef = container;
   mountToken += 1;
   timers = createTimers();
+  tournamentCtx = opts?.tournament || null;
+  tourneyScore = 0;
   busy = false;
   arenaView = null;
   showBagModal = false;
   showResetConfirm = false;
 
-  // 若切換分頁前已儲存，重新讀取確保一致性
-  save = loadTowerSave();
+  // 若為競速賽使用全新獨立暫存，不讀取或覆蓋原單機存檔
+  save = tournamentCtx ? defaultTowerState(1) : loadTowerSave();
   render();
 
   walletUnsub = wallet.subscribe(() => {
@@ -1517,7 +1531,8 @@ export function unmount() {
   showBagModal = false;
   showResetConfirm = false;
   pachinkoFX.clearAll();
-  persist();
+  if (!tournamentCtx) persist();
+  tournamentCtx = null;
   timers?.clearAll();
   timers = null;
   containerRef = null;

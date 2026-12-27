@@ -54,6 +54,8 @@ let mountToken = 0;
 let activeHb = null;
 let spinRafId = 0;
 let lastFrameTs = 0;
+let tournamentCtx = null;
+let savedSlotCfg = null;
 
 // 3 軸滾輪物理狀態
 const drums = Array.from({ length: COLS }, (_, c) => ({
@@ -468,14 +470,18 @@ async function finalizeRound(wasFreeSpin) {
       if (!containerRef || myToken !== mountToken) return;
       res.totalWin = Math.round(res.totalWin * slotBurstMult);
     }
-    wallet.credit(res.totalWin);
-    if (res.totalWin >= 1000) {
-      onlineService.publishAnnouncement({
-        game: '餃子拉霸',
-        amount: res.totalWin,
-        text: `🎰 恭喜【${onlineService.getState().profile.nickname}】在【餃子拉霸】${slotBurstMult > 1 ? `爆倍率 ×${slotBurstMult}，` : ''}狂贏 +${fmt(res.totalWin)} 籌碼！`
-      });
-      onlineService.flushWalletSync();
+    if (tournamentCtx) {
+      tournamentCtx.addScore(res.totalWin, res.totalWin >= 800 ? `🎰 ${onlineService.getState().profile.nickname} 單轉爆分 +${fmt(res.totalWin)}！` : '');
+    } else {
+      wallet.credit(res.totalWin);
+      if (res.totalWin >= 1000) {
+        onlineService.publishAnnouncement({
+          game: '餃子拉霸',
+          amount: res.totalWin,
+          text: `🎰 恭喜【${onlineService.getState().profile.nickname}】在【餃子拉霸】${slotBurstMult > 1 ? `爆倍率 ×${slotBurstMult}，` : ''}狂贏 +${fmt(res.totalWin)} 籌碼！`
+        });
+        onlineService.flushWalletSync();
+      }
     }
     const label = res.hits.length ? res.hits.join(' · ') : `🥟×${res.scatterCount}`;
     setStatus(`🎉 中獎 +${fmt(res.totalWin)} 籌碼！${slotBurstMult > 1 ? `（🔥 ×${slotBurstMult}）` : ''}（${label}）`);
@@ -537,6 +543,13 @@ async function finalizeRound(wasFreeSpin) {
       setStatus(`🏆 清桌大獲全勝！奪得機台霸主獎金 +$${fmt(state.clearBonus)}！`);
     }
     updateSlotAiStrip(true);
+  }
+
+  if (tournamentCtx && tournamentCtx.getSpinsLeft() <= 0) {
+    state.auto = false;
+    setStatus('🏁 10 轉已完成！等待其他玩家結算…');
+    tournamentCtx.markDone();
+    return;
   }
 
   if (state.auto && containerRef && myToken === mountToken) {
@@ -632,7 +645,16 @@ function animateLeverSnap() {
 
 function startSpin(fromLever = false) {
   if (!containerRef || state.spinning) return;
-  const isFree = state.freeSpins > 0;
+  if (tournamentCtx) {
+    if (tournamentCtx.getSpinsLeft() <= 0) {
+      state.auto = false;
+      setStatus('🏁 10 轉已完成！等待結算中…');
+      tournamentCtx.markDone();
+      return;
+    }
+    tournamentCtx.consumeSpin();
+  }
+  const isFree = tournamentCtx ? true : state.freeSpins > 0;
   if (!isFree) {
     if (!wallet.debit(state.bet)) {
       state.auto = false;
@@ -646,7 +668,7 @@ function startSpin(fromLever = false) {
       }
       return;
     }
-  } else {
+  } else if (!tournamentCtx) {
     state.freeSpins -= 1;
   }
 
@@ -908,10 +930,25 @@ function bindEvents() {
   }
 }
 
-export function mount(container) {
+export function mount(container, opts = {}) {
   containerRef = container;
   mountToken += 1;
   timers = createTimers();
+  tournamentCtx = opts?.tournament || null;
+  if (tournamentCtx) {
+    savedSlotCfg = {
+      configured: state.configured,
+      playerCount: state.playerCount,
+      bet: state.bet,
+      freeSpins: state.freeSpins,
+      tableAis: state.tableAis
+    };
+    state.configured = true;
+    state.playerCount = 1;
+    state.tableAis = [];
+    state.bet = 100;
+    state.freeSpins = 0;
+  }
   state.spinning = false;
   for (let c = 0; c < COLS; c += 1) {
     drums[c].mode = 'idle';
@@ -944,6 +981,11 @@ export function unmount() {
   lcdCtrl = null;
   state.auto = false;
   state.spinning = false;
+  if (tournamentCtx && savedSlotCfg) {
+    Object.assign(state, savedSlotCfg);
+    savedSlotCfg = null;
+  }
+  tournamentCtx = null;
   pachinkoFX.clearAll();
   timers?.clearAll();
   timers = null;

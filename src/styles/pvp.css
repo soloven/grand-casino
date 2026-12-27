@@ -1,0 +1,738 @@
+/* ========== ⚔️ 全館多人對戰大廳・錦標賽 HUD・頒獎台 ========== */
+.pvp-wrap {
+  padding: 10px 10px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pvp-head, .pvp-wait-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pvp-title {
+  font-size: 18px;
+  font-weight: 900;
+  color: #fef08a;
+}
+
+.pvp-sub {
+  font-size: 11px;
+  color: #cbd5e1;
+  font-weight: 700;
+}
+
+.pvp-back-btn {
+  padding: 0 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.pvp-cat-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.pvp-cat-btn {
+  min-height: 44px;
+  padding: 0 6px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pvp-cat-btn.active {
+  background: linear-gradient(135deg, #6d28d9, #4c1d95);
+  border-color: #fde047;
+  color: #fef9c3;
+  box-shadow: 0 0 12px rgba(168, 85, 247, 0.45);
+}
+
+.pvp-games-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.pvp-game-card {
+  min-height: 82px;
+  padding: 8px;
+  border-radius: 14px;
+  background: linear-gradient(155deg, rgba(38, 22, 68, 0.92), rgba(16, 12, 34, 0.94));
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.pvp-game-card.selected {
+  border-color: #fde047;
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.45);
+  background: linear-gradient(155deg, rgba(88, 28, 135, 0.92), rgba(30, 16, 62, 0.96));
+}
+
+.pvp-gc-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 17px;
+}
+
+.pvp-gc-top small {
+  font-size: 9.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(245, 197, 66, 0.2);
+  color: #fde68a;
+  font-weight: 800;
+}
+
+.pvp-gc-title {
+  font-size: 12.5px;
+  font-weight: 900;
+  color: #fff;
+}
+
+.pvp-gc-desc {
+  font-size: 10px;
+  line-height: 1.3;
+  color: #cbd5e1;
+}
+
+.pvp-create-box, .pvp-join-box, .pvp-open-box {
+  padding: 10px;
+  border-radius: 16px;
+  background: rgba(18, 13, 38, 0.9);
+  border: 1px solid rgba(245, 197, 66, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pvp-box-title {
+  font-size: 13px;
+  font-weight: 900;
+  color: #fef08a;
+}
+
+.pvp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pvp-lbl {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #cbd5e1;
+  width: 32px;
+  flex-shrink: 0;
+}
+
+.pvp-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+.pvp-chip-btn {
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.pvp-chip-btn.active {
+  background: rgba(245, 197, 66, 0.25);
+  border-color: #fde047;
+  color: #fef9c3;
+}
+
+.pvp-ai-toggle {
+  min-height: 44px;
+  width: 100%;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1.5px solid rgba(148, 163, 184, 0.4);
+  color: #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.pvp-ai-toggle.on {
+  background: linear-gradient(90deg, rgba(6, 78, 59, 0.72), rgba(15, 23, 42, 0.85));
+  border-color: #34d399;
+  color: #a7f3d0;
+}
+
+.pvp-split-hint {
+  font-size: 11px;
+  color: #fde68a;
+  font-weight: 800;
+  text-align: center;
+}
+
+.pvp-cta-btn {
+  width: 100%;
+  font-size: 14px;
+}
+
+.pvp-join-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 84px;
+  gap: 8px;
+}
+
+.pvp-open-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pvp-empty {
+  text-align: center;
+  font-size: 12px;
+  color: #94a3b8;
+  padding: 12px;
+}
+
+.pvp-open-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.34);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.pvp-or-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pvp-or-info b {
+  font-size: 12.5px;
+  color: #fff;
+}
+
+.pvp-or-info small {
+  font-size: 10.5px;
+  color: #cbd5e1;
+}
+
+.pvp-or-join {
+  padding: 0 12px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* Waiting Room */
+.pvp-code-badge {
+  font-size: 18px;
+  font-weight: 900;
+  color: #fef08a;
+}
+
+.pvp-pot-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: linear-gradient(90deg, #78350f, #92400e);
+  border: 1px solid #fde047;
+  color: #fef9c3;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.pvp-info-strip {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  color: #a7f3d0;
+  font-size: 11.5px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.pvp-seats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pvp-seat-card {
+  min-height: 98px;
+  padding: 8px;
+  border-radius: 14px;
+  background: rgba(25, 19, 48, 0.92);
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.pvp-seat-card.is-me { border-color: #fde047; }
+.pvp-seat-card.is-ai { border-color: #38bdf8; background: rgba(12, 34, 58, 0.9); }
+.pvp-seat-card.empty {
+  border-style: dashed;
+  border-color: rgba(148, 163, 184, 0.5);
+  background: rgba(15, 23, 42, 0.45);
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+}
+
+.pvp-seat-empty-txt {
+  font-size: 10.5px;
+  color: #94a3b8;
+  font-weight: 800;
+}
+
+.pvp-sc-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pvp-sc-av { font-size: 24px; }
+.pvp-sc-meta { display: flex; flex-direction: column; min-width: 0; }
+.pvp-sc-meta b { font-size: 12px; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pvp-sc-meta small { font-size: 10.5px; color: #a7f3d0; font-weight: 700; }
+.pvp-seat-act { width: 100%; font-size: 11px; }
+
+.pvp-wait-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr;
+  gap: 8px;
+}
+
+/* Playing Stage & Tournament HUD */
+.pvp-stage-shell {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.pvp-tourney-wrap {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+
+.pvp-tourney-hud {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px;
+  background: linear-gradient(90deg, #2e1065, #0f172a, #2e1065);
+  border-bottom: 1.5px solid #fde047;
+  z-index: 15;
+}
+
+.pvp-th-left {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.pvp-th-timer {
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(185, 28, 28, 0.85);
+  border: 1px solid #fecaca;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pvp-th-exit {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  font-size: 14px;
+}
+
+.pvp-th-ranks {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-width: 0;
+}
+
+.pvp-th-ranks::-webkit-scrollbar,
+.pvp-stk-ranks::-webkit-scrollbar,
+.pvp-mono-players::-webkit-scrollbar {
+  display: none;
+}
+
+.pvp-rank-chip {
+  flex-shrink: 0;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  font-size: 10px;
+  color: #e2e8f0;
+  white-space: nowrap;
+}
+
+.pvp-rank-chip.lead { border-color: #fde047; color: #fef08a; }
+.pvp-rank-chip.me { background: rgba(6, 78, 59, 0.85); border-color: #34d399; }
+
+.pvp-tourney-feed {
+  position: absolute;
+  top: 56px;
+  left: 10px;
+  right: 10px;
+  z-index: 30;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(146, 64, 14, 0.94), rgba(185, 28, 28, 0.94));
+  border: 1px solid #fde047;
+  color: #fef9c3;
+  font-size: 11.5px;
+  font-weight: 900;
+  text-align: center;
+  pointer-events: none;
+}
+
+.pvp-tourney-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* Turn Arenas (BJ / Duel / MJ / Stock) */
+.pvp-arena-bj, .pvp-arena-duel, .pvp-arena-mj, .pvp-stk-root {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.pvp-bj-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.pvp-bj-title { font-size: 14.5px; font-weight: 900; color: #fef08a; }
+.pvp-turn-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(185, 28, 28, 0.85);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.pvp-bj-log {
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #e2e8f0;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.pvp-bj-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pvp-bj-seat {
+  padding: 8px;
+  border-radius: 14px;
+  background: rgba(16, 24, 48, 0.9);
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pvp-bj-seat.active { border-color: #fde047; box-shadow: 0 0 12px rgba(250, 204, 21, 0.4); }
+.pvp-bj-seat.me { background: rgba(6, 78, 59, 0.45); }
+
+.pvp-bj-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 800;
+  gap: 4px;
+}
+
+.pvp-bj-tag { color: #fde68a; font-size: 10px; white-space: nowrap; }
+.pvp-bj-cards { display: flex; flex-wrap: wrap; gap: 4px; min-height: 36px; }
+.pvp-card {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 38px;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: #f8fafc;
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 900;
+  border: 1px solid #cbd5e1;
+}
+.pvp-card.red { color: #dc2626; }
+.pvp-card.back { background: #4c1d95; color: #fde047; border-color: #fde047; }
+.pvp-bj-pts { font-size: 11px; font-weight: 900; color: #fef08a; }
+.pvp-bj-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; }
+.pvp-duel-roll { font-size: 19px; text-align: center; padding: 8px 0; color: #fef08a; }
+
+/* Mahjong PVP */
+.pvp-mj-opp, .pvp-mj-river {
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 12px;
+}
+.pvp-mj-river-lbl { font-size: 10px; color: #94a3b8; margin-bottom: 4px; }
+.pvp-mj-river-tiles { display: flex; flex-wrap: wrap; gap: 3px; }
+.pvp-mj-hand { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
+.pvp-mj-btn { min-height: 44px; min-width: 32px; padding: 0; border-radius: 6px; }
+.pvp-mj-btn.sel { transform: translateY(-6px); outline: 2px solid #fde047; }
+.pvp-mj-tile {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 40px;
+  border-radius: 6px;
+  background: #fefce8;
+  color: #1e293b;
+  font-size: 13px;
+  font-weight: 900;
+  border: 1px solid #cbd5e1;
+}
+.pvp-mj-tile.wan { color: #b91c1c; }
+.pvp-mj-tile.sm { width: 22px; height: 28px; font-size: 10px; }
+.pvp-mj-tile small { font-size: 8px; line-height: 1; }
+.pvp-mj-claim { display: flex; gap: 6px; justify-content: center; }
+.pvp-mj-meld { display: inline-block; margin-right: 6px; color: #fde047; font-weight: 800; font-size: 11px; }
+
+/* Monopoly 2.5D PVP */
+.pvp-mono-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+.pvp-mono-top {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  background: rgba(15, 23, 42, 0.92);
+  border-bottom: 1px solid rgba(245, 197, 66, 0.45);
+}
+.pvp-mono-players { display: flex; gap: 4px; overflow-x: auto; min-width: 0; }
+.pvp-mp-chip {
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1.5px solid #38bdf8;
+  font-size: 10px;
+  font-weight: 800;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.45);
+}
+.pvp-mp-chip.active { box-shadow: 0 0 10px #fde047; }
+.pvp-mp-chip.bust { opacity: 0.45; text-decoration: line-through; }
+.pvp-mono-meta { display: flex; align-items: center; gap: 4px; flex-shrink: 0; font-size: 11px; font-weight: 800; color: #fde68a; }
+.pvp-mono-canvas-wrap { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+.pvp-mono-canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+.pvp-mono-log {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  right: 8px;
+  padding: 4px 8px;
+  border-radius: 10px;
+  background: rgba(10, 8, 24, 0.82);
+  color: #fef08a;
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+  pointer-events: none;
+}
+.pvp-mono-buy, .pvp-mono-remote {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  right: 8px;
+  padding: 8px;
+  border-radius: 12px;
+  background: rgba(16, 12, 34, 0.94);
+  border: 1.5px solid #fde047;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+.pvp-mb-btns { display: flex; gap: 6px; }
+.pvp-mb-btns button, .pvp-rem-num { padding: 0 12px; }
+.pvp-mono-dock {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: 1.6fr 0.9fr 0.9fr 48px;
+  gap: 6px;
+  padding: 6px 8px;
+  background: rgba(15, 23, 42, 0.94);
+  border-top: 1px solid rgba(245, 197, 66, 0.35);
+}
+
+/* Stock PVP */
+.pvp-stk-ranks { display: flex; gap: 4px; overflow-x: auto; }
+.pvp-stk-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.pvp-stk-card {
+  padding: 6px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pvp-stk-card.active { border-color: #fde047; box-shadow: 0 0 10px rgba(250, 204, 21, 0.35); }
+.pvp-sc-head { display: flex; justify-content: space-between; font-size: 10.5px; color: #f8fafc; }
+.pvp-sc-head small { color: #94a3b8; font-size: 9px; }
+.pvp-sc-px { font-size: 12.5px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.pvp-sc-px.up { color: #f87171; }
+.pvp-sc-px.down { color: #34d399; }
+.pvp-sc-px.flat { color: #e2e8f0; }
+.pvp-spark { width: 100%; height: 24px; }
+.pvp-stk-panel {
+  padding: 8px;
+  border-radius: 14px;
+  background: rgba(20, 15, 42, 0.92);
+  border: 1px solid rgba(245, 197, 66, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: auto;
+}
+.pvp-sp-head { display: flex; justify-content: space-between; font-size: 11px; color: #fef08a; font-weight: 800; }
+.pvp-sp-modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.pvp-sp-modes button { font-size: 10.5px; padding: 0 4px; }
+.pvp-mode-on { border-color: #fde047 !important; background: rgba(245, 197, 66, 0.28) !important; }
+.pvp-sp-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 6px; }
+.pvp-sp-actions button { font-size: 11.5px; padding: 0 6px; }
+
+/* Podium */
+.pvp-podium-wrap { justify-content: center; }
+.pvp-podium-card {
+  padding: 16px 14px;
+  border-radius: 20px;
+  background: linear-gradient(160deg, #311260, #0f0a22);
+  border: 2px solid #fde047;
+  box-shadow: 0 0 28px rgba(245, 197, 66, 0.38);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pvp-pod-badge { text-align: center; font-size: 12px; font-weight: 900; color: #fde68a; }
+.pvp-pod-title { text-align: center; font-size: 20px; font-weight: 900; color: #fff; }
+.pvp-pod-sub { text-align: center; font-size: 12.5px; color: #fef08a; font-weight: 800; }
+.pvp-pod-list { display: flex; flex-direction: column; gap: 6px; }
+.pvp-pod-row {
+  display: grid;
+  grid-template-columns: 32px 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.36);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.pvp-pod-row.rank-1 { border-color: #fde047; background: rgba(180, 83, 9, 0.35); }
+.pvp-pod-row.rank-2 { border-color: #cbd5e1; }
+.pvp-pod-row.me { box-shadow: inset 0 0 0 1.5px #34d399; }
+.pvp-pr-rank { font-size: 16px; text-align: center; font-weight: 900; }
+.pvp-pr-av { font-size: 20px; text-align: center; }
+.pvp-pr-info { display: flex; flex-direction: column; min-width: 0; }
+.pvp-pr-info b { font-size: 13px; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pvp-pr-info small { font-size: 10.5px; color: #cbd5e1; }
+.pvp-pr-prize { font-size: 13px; font-weight: 900; color: #fde047; white-space: nowrap; }
+.pvp-ai-tag {
+  font-size: 9px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.25);
+  color: #7dd3fc;
+}
+
+/* Lobby PVP Entry CTA */
+.lobby-pvp-cta {
+  width: 100%;
+  min-height: 46px;
+  margin-bottom: 10px;
+  border-radius: 14px;
+  background: linear-gradient(90deg, #7c3aed, #dc2626, #7c3aed);
+  border: 1.5px solid #fde047;
+  box-shadow: 0 0 16px rgba(220, 38, 38, 0.42);
+  color: #fef9c3;
+  font-size: 13.5px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}

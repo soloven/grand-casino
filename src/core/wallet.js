@@ -22,6 +22,26 @@ export const VIP_TIERS = [
 
 const listeners = new Set();
 const debitListeners = new Set();
+let sandbox = null; // { balance, onCredit, onDebit } when inside tournament sandbox
+
+export function enterTournamentSandbox({ balance = 999999, onCredit = null, onDebit = null } = {}) {
+  sandbox = {
+    balance: Math.max(0, Math.floor(Number(balance) || 0)),
+    onCredit: typeof onCredit === 'function' ? onCredit : null,
+    onDebit: typeof onDebit === 'function' ? onDebit : null
+  };
+  emit({ sandbox: true });
+}
+
+export function exitTournamentSandbox() {
+  if (!sandbox) return;
+  sandbox = null;
+  emit({ sandbox: false });
+}
+
+export function isTournamentSandbox() {
+  return Boolean(sandbox);
+}
 
 function loadState() {
   try {
@@ -78,11 +98,14 @@ function emitDebit(amount) {
 }
 
 export function getState() {
+  if (sandbox) {
+    return { ...state, balance: sandbox.balance, inSandbox: true };
+  }
   return { ...state };
 }
 
 export function getBalance() {
-  return state.balance;
+  return sandbox ? sandbox.balance : state.balance;
 }
 
 export function getVipInfo(maxBal = state.maxBalance) {
@@ -102,11 +125,45 @@ export function getVipInfo(maxBal = state.maxBalance) {
 
 export function canAfford(amount) {
   const amt = Math.floor(Number(amount) || 0);
-  return amt >= 0 && state.balance >= amt;
+  const cur = sandbox ? sandbox.balance : state.balance;
+  return amt >= 0 && cur >= amt;
+}
+
+export function debitReal(amount, recordPlay = false) {
+  const amt = Math.floor(Number(amount) || 0);
+  if (amt < 0 || state.balance < amt) return false;
+  state.balance -= amt;
+  state.updatedAt = Date.now();
+  if (recordPlay && amt > 0) state.totalSpins += 1;
+  persist();
+  emit({ realOp: true });
+  if (amt > 0) emitDebit(amt);
+  return true;
+}
+
+export function creditReal(amount, countAsWin = true) {
+  const amt = Math.floor(Number(amount) || 0);
+  if (amt <= 0) return state.balance;
+  state.balance += amt;
+  state.updatedAt = Date.now();
+  if (countAsWin) state.totalWins += amt;
+  if (state.balance > state.maxBalance) state.maxBalance = state.balance;
+  persist();
+  emit({ realOp: true });
+  return state.balance;
 }
 
 export function debit(amount, recordPlay = true) {
   const amt = Math.floor(Number(amount) || 0);
+  if (sandbox) {
+    if (amt < 0 || sandbox.balance < amt) return false;
+    sandbox.balance -= amt;
+    if (amt > 0 && sandbox.onDebit) {
+      try { sandbox.onDebit(amt); } catch {}
+    }
+    emit({ sandbox: true });
+    return true;
+  }
   if (amt < 0 || state.balance < amt) return false;
   state.balance -= amt;
   state.updatedAt = Date.now();
@@ -119,7 +176,15 @@ export function debit(amount, recordPlay = true) {
 
 export function credit(amount, countAsWin = true) {
   const amt = Math.floor(Number(amount) || 0);
-  if (amt <= 0) return state.balance;
+  if (amt <= 0) return sandbox ? sandbox.balance : state.balance;
+  if (sandbox) {
+    sandbox.balance += amt;
+    if (sandbox.onCredit) {
+      try { sandbox.onCredit(amt); } catch {}
+    }
+    emit({ sandbox: true });
+    return sandbox.balance;
+  }
   state.balance += amt;
   state.updatedAt = Date.now();
   if (countAsWin) state.totalWins += amt;
@@ -132,6 +197,15 @@ export function credit(amount, countAsWin = true) {
 export function forceDebit(amount) {
   const amt = Math.floor(Number(amount) || 0);
   if (amt <= 0) return 0;
+  if (sandbox) {
+    const paid = Math.min(sandbox.balance, amt);
+    sandbox.balance -= paid;
+    if (paid > 0 && sandbox.onDebit) {
+      try { sandbox.onDebit(paid); } catch {}
+    }
+    emit({ sandbox: true });
+    return paid;
+  }
   const paid = Math.min(state.balance, amt);
   state.balance -= paid;
   state.updatedAt = Date.now();
@@ -142,6 +216,7 @@ export function forceDebit(amount) {
 }
 
 export function canClaimRelief() {
+  if (sandbox) return false;
   return state.balance < 500;
 }
 
@@ -219,9 +294,14 @@ export const wallet = {
   canAfford,
   debit,
   credit,
+  debitReal,
+  creditReal,
   forceDebit,
   canClaimRelief,
   claimRelief,
+  enterTournamentSandbox,
+  exitTournamentSandbox,
+  isTournamentSandbox,
   setMuted,
   toggleMuted,
   getFxSpeed,

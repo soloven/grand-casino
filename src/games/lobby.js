@@ -161,6 +161,17 @@ const GAMES = [
     b: '#1e0b2e'
   },
   {
+    id: 'pvp',
+    tab: 'pvp',
+    sub: null,
+    icon: '⚔️',
+    tag: '即時連線・AI補位',
+    title: '多人對戰大廳',
+    desc: '全館 11 款 2～4 人開房 PK、錦標賽與 AI 自動補位',
+    a: '#6d28d9',
+    b: '#3b0764'
+  },
+  {
     id: 'stock',
     tab: 'stock',
     sub: null,
@@ -202,6 +213,10 @@ export function mount(container, { navigate }) {
             <span>🏆 全服共池 JACKPOT</span>
             <b>${fmt(on.jackpotPool)}</b>
           </div>
+
+          <button type="button" class="lobby-pvp-cta" id="lobby-pvp-btn">
+            ⚔️ 多人對戰大廳（全館 11 款・AI 自動補位）
+          </button>
 
           <div class="lobby-brand">
             <div>
@@ -245,7 +260,7 @@ export function mount(container, { navigate }) {
         ` : ''}
 
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
-          <div class="lobby-section-title">🎯 精選遊戲館（共 14 款）</div>
+          <div class="lobby-section-title">🎯 精選遊戲館（共 15 款）</div>
           <div style="display:flex;gap:6px;">
             <button type="button" class="btn-gold" id="lobby-lb-btn" style="padding:0 10px;font-size:12px;white-space:nowrap;">🏆 全服富豪榜</button>
             <button type="button" class="btn-dark" id="lobby-preview-fx-btn" style="padding:0 10px;font-size:12px;white-space:nowrap;">🎆 預覽</button>
@@ -295,6 +310,11 @@ export function mount(container, { navigate }) {
         }
       });
     }
+
+    container.querySelector('#lobby-pvp-btn')?.addEventListener('click', () => {
+      audio.btn();
+      navigate('pvp');
+    });
 
     container.querySelector('#lobby-profile-btn')?.addEventListener('click', () => {
       audio.btn();

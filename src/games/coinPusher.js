@@ -53,6 +53,8 @@ function loadState() {
 }
 
 let state = loadState();
+let tournamentCtx = null;
+let savedSingleState = null;
 let timers = null;
 let engine = null;
 let lcdCtrl = null;
@@ -87,6 +89,7 @@ let floatPrompt = null;
 let floatTimerId = 0;
 
 function persist() {
+  if (tournamentCtx) return;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {
@@ -94,7 +97,12 @@ function persist() {
   }
 }
 
-export function mount(container) {
+export function mount(container, opts = {}) {
+  tournamentCtx = opts?.tournament || null;
+  if (tournamentCtx) {
+    savedSingleState = JSON.parse(JSON.stringify(state));
+    state = { ...state, credit: 9999, viewMode: 'wheel', autoTopUp: false };
+  }
   timers = createTimers();
   autoFire = false;
   holdFire = false;
@@ -791,15 +799,19 @@ export function mount(container) {
     const mult = Math.min(10, Math.max(cfg.coinPusherBurstMultiplier, rolled));
     const total = Math.max(100, Math.round(baseAmount * mult));
     const chipDiv = Math.round(total * 0.25);
-    wallet.credit(chipDiv, false);
-    if (total >= 1000) {
-      onlineService.publishAnnouncement({
-        game: '推幣機',
-        amount: total,
-        text: `🎉 恭喜【${onlineService.getState().profile.nickname}】在【推幣機】引爆代幣瀑布 ×${mult}，獲得 +${fmt(total)} 籌碼！`
-      });
+    if (tournamentCtx) {
+      tournamentCtx.addScore(total, `💥 ${onlineService.getState().profile.nickname} 引爆 ${reasonLabel} ×${mult} (+${fmt(total)})！`);
+    } else {
+      wallet.credit(chipDiv, false);
+      if (total >= 1000) {
+        onlineService.publishAnnouncement({
+          game: '推幣機',
+          amount: total,
+          text: `🎉 恭喜【${onlineService.getState().profile.nickname}】在【推幣機】引爆代幣瀑布 ×${mult}，獲得 +${fmt(total)} 籌碼！`
+        });
+      }
+      onlineService.flushWalletSync();
     }
-    onlineService.flushWalletSync();
     audio.burstAlertSlam();
     activeWfAudio?.stop();
     activeWfAudio = audio.waterfallLoop(5800);
@@ -993,9 +1005,14 @@ export function mount(container) {
   engine = createCoinPusherEngine(boardCanvas, {
     onCoinScored(val, meta = {}) {
       addCredit(val);
+      if (tournamentCtx) tournamentCtx.addScore(val);
       if (meta.waterfall && engine) syncUI();
     },
     onBallDropped(kind) {
+      if (tournamentCtx) {
+        tournamentCtx.addScore(kind === 'mega' ? 180 : 60, kind === 'mega' ? `🌈 ${onlineService.getState().profile.nickname} 推落七彩大球！` : '');
+        if (kind === 'dice' || kind === 'express' || kind === 'god') return;
+      }
       if (kind === 'dice' || kind === 'express') {
         const ms = monopolySync.getState();
         if (ms.stashDice) {
@@ -1388,5 +1405,10 @@ export function unmount() {
   engine = null;
   lcdCtrl?.unmount();
   lcdCtrl = null;
+  if (tournamentCtx && savedSingleState) {
+    state = savedSingleState;
+    savedSingleState = null;
+  }
+  tournamentCtx = null;
   rootEl = null;
 }

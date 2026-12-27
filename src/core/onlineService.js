@@ -446,7 +446,7 @@ async function init() {
 
   // 監聽錢包變動（1.5 秒節流寫入雲端）與押注 2% 共池提撥
   wallet.subscribe((_snap, meta) => {
-    if (!meta?.fromCloud) scheduleWalletSync();
+    if (!meta?.fromCloud && !meta?.sandbox) scheduleWalletSync();
   });
   wallet.onDebit((amt) => contributeJackpot(amt));
 

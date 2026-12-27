@@ -9,6 +9,7 @@ import './styles/monopoly25d.css';
 import './styles/pinballMary.css';
 import './styles/stockMarket.css';
 import './styles/cardGames.css';
+import './styles/pvp.css';
 
 import { wallet } from './core/wallet.js';
 import { audio, initAudioUnlock } from './core/audio.js';
@@ -37,6 +38,7 @@ import * as bigTwoGame from './games/bigTwo.js';
 import * as chinesePokerGame from './games/chinesePoker.js';
 import * as monopolyGame from './games/monopoly.js';
 import * as adventureGame from './games/adventure.js';
+import * as pvpLobbyGame from './games/pvpLobby.js';
 
 const CASINO_SUBS = [
   { id: 'slot', label: '🥟 餃子拉霸', mod: slotGame },
@@ -238,6 +240,7 @@ function updateNavUI() {
 
 function resolveModule(tab, sub) {
   if (tab === 'lobby') return lobbyGame;
+  if (tab === 'pvp') return pvpLobbyGame;
   if (tab === 'monopoly') return monopolyGame;
   if (tab === 'adventure') return adventureGame;
   const found = CASINO_SUBS.find((s) => s.id === sub) || CASINO_SUBS[0];

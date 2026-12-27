@@ -66,6 +66,8 @@ const CELLS = [
 let timers = null;
 let containerRef = null;
 let mountToken = 0;
+let tournamentCtx = null;
+let savedMaryCfg = null;
 let state = {
   configured: false,
   playerCount: 1,
@@ -298,12 +300,24 @@ function updateActiveVisual(idx) {
 }
 
 function startSpin() {
+  if (tournamentCtx) {
+    if (tournamentCtx.getSpinsLeft() <= 0) {
+      state.message = '🏁 10 轉已完成！等待其他玩家結算…';
+      render();
+      tournamentCtx.markDone();
+      return;
+    }
+    if (totalBetAmount() <= 0) {
+      state.bets = { bar: 100, seven: 100, star: 100, melon: 100 };
+    }
+    tournamentCtx.consumeSpin();
+  }
   const betSum = totalBetAmount();
   if (betSum <= 0) {
     showToast('請先點擊水果鍵盤押注！', 'info');
     return;
   }
-  if (!wallet.debit(betSum)) {
+  if (!tournamentCtx && !wallet.debit(betSum)) {
     showToast('籌碼不足！餘額低於 500 可領取救濟金。', 'error');
     audio.lose();
     return;
@@ -442,15 +456,21 @@ function finishWin(won, msg, allowBurst = false) {
     showToast(`🔥 爆倍率加碼 ×${burstMult}！！派彩升級為 ${fmt(finalWon)}`, 'gold');
   }
   if (finalWon > 0) {
-    state.winPool = finalWon;
-    if (finalWon >= 1000) {
-      onlineService.publishAnnouncement({
-        game: '懷舊小瑪莉',
-        amount: finalWon,
-        text: `🍎 恭喜【${onlineService.getState().profile.nickname}】在【懷舊小瑪莉】${burstMult > 1 ? `爆倍率 ×${burstMult}，` : ''}贏得 +${fmt(finalWon)} 籌碼！`
-      });
+    if (tournamentCtx) {
+      tournamentCtx.addScore(finalWon, finalWon >= 800 ? `🍒 ${onlineService.getState().profile.nickname} 小瑪莉爆分 +${fmt(finalWon)}！` : '');
+      state.winPool = 0;
+      state.message = `${msg}${burstMult > 1 ? ` 🔥×${burstMult}` : ''}（競賽計分 +${fmt(finalWon)}！）`;
+    } else {
+      state.winPool = finalWon;
+      if (finalWon >= 1000) {
+        onlineService.publishAnnouncement({
+          game: '懷舊小瑪莉',
+          amount: finalWon,
+          text: `🍎 恭喜【${onlineService.getState().profile.nickname}】在【懷舊小瑪莉】${burstMult > 1 ? `爆倍率 ×${burstMult}，` : ''}贏得 +${fmt(finalWon)} 籌碼！`
+        });
+      }
+      state.message = `${msg}${burstMult > 1 ? ` 🔥×${burstMult}` : ''}（可猜大小 ×2 或按得分）`;
     }
-    state.message = `${msg}${burstMult > 1 ? ` 🔥×${burstMult}` : ''}（可猜大小 ×2 或按得分）`;
     if (finalWon >= 3000) {
       audio.bigWin();
       fx.showBigWin(burstMult > 1 ? `BURST ×${burstMult}!` : 'JACKPOT!', finalWon);
@@ -488,6 +508,10 @@ function finishWin(won, msg, allowBurst = false) {
       });
       state.message = `🏆 清桌大獲全勝！獎金 +$${fmt(state.clearBonus)}！`;
     }
+  }
+  if (tournamentCtx && tournamentCtx.getSpinsLeft() <= 0) {
+    state.message = '🏁 10 轉已完成！等待其他玩家結算…';
+    tournamentCtx.markDone();
   }
   render();
 }
@@ -563,10 +587,25 @@ async function playHiLo(choice) {
   spinNum();
 }
 
-export function mount(container) {
+export function mount(container, opts = {}) {
   containerRef = container;
   mountToken += 1;
   timers = createTimers();
+  tournamentCtx = opts?.tournament || null;
+  if (tournamentCtx) {
+    savedMaryCfg = {
+      configured: state.configured,
+      playerCount: state.playerCount,
+      bets: { ...state.bets },
+      winPool: state.winPool,
+      tableAis: state.tableAis
+    };
+    state.configured = true;
+    state.playerCount = 1;
+    state.tableAis = [];
+    state.bets = { bar: 100, seven: 100, star: 100, melon: 100 };
+    state.winPool = 0;
+  }
   state.spinning = false;
   state.hiloBusy = false;
   render();
@@ -577,10 +616,15 @@ export function mount(container) {
 
 export function unmount() {
   mountToken += 1;
-  if (state.winPool > 0) {
+  if (!tournamentCtx && state.winPool > 0) {
     wallet.credit(state.winPool);
     state.winPool = 0;
   }
+  if (tournamentCtx && savedMaryCfg) {
+    Object.assign(state, savedMaryCfg);
+    savedMaryCfg = null;
+  }
+  tournamentCtx = null;
   state.hiloStreak = 0;
   state.spinning = false;
   state.hiloBusy = false;

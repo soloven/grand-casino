@@ -56,6 +56,7 @@ let pushResolver = null;
 let pushTimer = 0;
 let activeSpinId = 0;
 let spinStartedAt = 0;
+let tournamentCtx = null;
 
 // 2-step Prize Counter -> TUC Exchange modal
 let exchangeModal = null; // null | { step: 'prize'|'tuc', info }
@@ -71,6 +72,7 @@ function currentDenom() {
 }
 
 function saveIc() {
+  if (tournamentCtx) return;
   saveIcState(ic);
 }
 
@@ -551,11 +553,13 @@ async function triggerBigWin(num, myToken) {
       mult: effectiveMult,
       onGoldCredit: (val) => {
         ic.balls += val;
-        wallet.credit(Math.max(1, Math.round(val * ic.rate * 0.1)), false);
+        if (tournamentCtx) tournamentCtx.addScore(val);
+        else wallet.credit(Math.max(1, Math.round(val * ic.rate * 0.1)), false);
         updateBallHud();
       },
       onSilverCredit: (val) => {
         ic.balls += val;
+        if (tournamentCtx) tournamentCtx.addScore(val);
         updateBallHud();
       },
       onDone: () => {
@@ -588,16 +592,21 @@ async function triggerBigWin(num, myToken) {
     updateBallHud();
     showToast(`🎉 大獎大發 ×${effectiveMult}！+${fmt(payoutBalls)} 球＆+$${fmt(chipDividend)} 籌碼！`, 'gold');
     const totalChipEquiv = payoutBalls * ic.rate + chipDividend;
-    if (totalChipEquiv >= 1000) {
-      onlineService.publishAnnouncement({
-        game: '柏青哥',
-        amount: totalChipEquiv,
-        text: `🔥 恭喜【${onlineService.getState().profile.nickname}】在【柏青哥】觸發 FEVER 大發 ×${effectiveMult}，狂贏 +${fmt(totalChipEquiv)} 籌碼！`
-      });
-    }
-    onlineService.flushWalletSync();
-    if (num === 7) {
-      onlineService.tryClaimGlobalJackpot({ game: '柏青哥', chance: 0.25 });
+    if (tournamentCtx) {
+      const feed = num === 7 ? `🔥 ${onlineService.getState().profile.nickname} 轉出 777 大發 ×${effectiveMult} (+${fmt(payoutBalls)}球)！` : '';
+      tournamentCtx.addScore(payoutBalls, feed);
+    } else {
+      if (totalChipEquiv >= 1000) {
+        onlineService.publishAnnouncement({
+          game: '柏青哥',
+          amount: totalChipEquiv,
+          text: `🔥 恭喜【${onlineService.getState().profile.nickname}】在【柏青哥】觸發 FEVER 大發 ×${effectiveMult}，狂贏 +${fmt(totalChipEquiv)} 籌碼！`
+        });
+      }
+      onlineService.flushWalletSync();
+      if (num === 7) {
+        onlineService.tryClaimGlobalJackpot({ game: '柏青哥', chance: 0.25 });
+      }
     }
 
     if (enterRush) {
@@ -1101,12 +1110,15 @@ function destroyControllers() {
   lcdCtrl = null;
 }
 
-export function mount(container) {
+export function mount(container, opts = {}) {
   containerRef = container;
   mountToken += 1;
   timers = createTimers();
-  ic = loadIcState();
-  view = 'select';
+  tournamentCtx = opts?.tournament || null;
+  ic = tournamentCtx
+    ? { rate: 1, specId: 'sweet', burstDenom: 99, balls: 9999, totalIn: 0, totalOut: 0 }
+    : loadIcState();
+  view = tournamentCtx ? 'machine' : 'select';
   exchangeModal = null;
   firing = false;
   sliderFiring = false;
@@ -1140,6 +1152,7 @@ export function unmount() {
   destroyControllers();
   pachinkoFX.clearAll();
   saveIc();
+  tournamentCtx = null;
   timers?.clearAll();
   timers = null;
   containerRef = null;
