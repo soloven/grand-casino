@@ -28,6 +28,7 @@ let lcdCtrl = null;
 // Runtime machine state
 let view = 'select'; // 'select' | 'machine'
 let firing = false;
+let sliderFiring = false;
 let stopHit = false; // ⏸️ 止打（保留滿 4 顆時暫停發射）
 let autoPlay = false;
 let power = 64;      // 20..100 (>=68 為右打；64 為最佳左打甜點區)
@@ -124,8 +125,25 @@ function completeTucExchange(silent = false) {
   if (view === 'select') render();
 }
 
+function ensureBallsOrAutoLend() {
+  if (ic.balls > 0) return true;
+  const cost = 125 * ic.rate;
+  if (wallet.debit(cost, false)) {
+    ic.balls += 125;
+    saveIc();
+    audio.chip();
+    updateBallHud();
+    showToast('已自動借珠 +125 球', 'gold');
+    return true;
+  }
+  showToast(`籌碼不足！自動借珠需 ${fmt(cost)} 籌碼`, 'error');
+  audio.lose();
+  return false;
+}
+
 function stopAllFiring() {
   firing = false;
+  sliderFiring = false;
   autoPlay = false;
   if (fireTimer) {
     timers?.clearTimeout(fireTimer);
@@ -192,6 +210,9 @@ function updateConsoleUI() {
   const firePad = containerRef.querySelector('#pko-fire-pad');
   const pushBtn = containerRef.querySelector('#pko-push-btn');
   const rightHint = containerRef.querySelector('#pko-right-hint');
+  const warnBanner = containerRef.querySelector('#pko-warn-banner');
+  const livePill = containerRef.querySelector('#pko-live-pill');
+  const zonePill = containerRef.querySelector('#pko-zone-pill');
   const slider = containerRef.querySelector('#pko-power-slider');
 
   if (stopBtn) stopBtn.textContent = stopHit ? '▶️ 解除止打' : '⏸️ 止打';
@@ -201,6 +222,7 @@ function updateConsoleUI() {
     autoBtn.classList.toggle('btn-dark', !autoPlay);
   }
   const isRight = power >= 68;
+  const isFiringNow = (firing || sliderFiring || autoPlay) && !stopHit;
   if (sideBtn) {
     sideBtn.textContent = isRight ? '👉 右打中' : '👈 左打中';
     sideBtn.classList.toggle('btn-right-alert', rushMode && !isRight);
@@ -208,9 +230,29 @@ function updateConsoleUI() {
   if (rightHint) {
     rightHint.classList.toggle('hidden', !(rushMode && !isRight));
   }
+  if (warnBanner) {
+    warnBanner.classList.toggle('hidden', !(!rushMode && !bonusActive && isRight));
+  }
+  if (livePill) {
+    livePill.classList.toggle('active', isFiringNow);
+    livePill.textContent = stopHit
+      ? '⏸️ 止打暫停中'
+      : isFiringNow
+        ? `🟢 射出中（每秒 ${rushMode ? '4' : '2.6'} 顆）`
+        : '⚪ 待機中・按自動打或發射';
+  }
+  if (zonePill) {
+    zonePill.textContent = (rushMode || bonusActive)
+      ? '🔥 右打：大獎連莊出珠中！'
+      : !isRight
+        ? '👈 左打：瞄準中央始動口'
+        : '⚠️ 右打：目前右側閉鎖中';
+    zonePill.classList.toggle('warn', !rushMode && !bonusActive && isRight);
+    zonePill.classList.toggle('rush', rushMode || bonusActive);
+  }
   if (slider) slider.value = String(power);
   if (firePad) {
-    firePad.classList.toggle('firing', firing || autoPlay);
+    firePad.classList.toggle('firing', firing || sliderFiring || autoPlay);
     firePad.textContent = stopHit
       ? '⏸️ 止打暫停中'
       : autoPlay
@@ -257,9 +299,11 @@ function enqueueHold() {
   saveIc();
   updateBallHud();
 
+  let addedHold = false;
   if (holds.length < MAX_HOLDS) {
     const orb = rollHoldOrb();
     holds.push(orb);
+    addedHold = true;
     if (orb.tier.id === 'rainbow' || orb.tier.id === 'gold') {
       pachinkoFX.setAura(orb.tier.id === 'rainbow' ? 'rainbow' : 'gold', 1100);
       audio.kyuin();
@@ -267,6 +311,7 @@ function enqueueHold() {
     updateHoldsUI();
   }
   maybeStartNextSpin();
+  return { addedHold };
 }
 
 function awaitPushPress(timeoutMs = 2800) {
@@ -483,13 +528,14 @@ function scheduleNextFire() {
     timers?.clearTimeout(fireTimer);
     fireTimer = 0;
   }
-  if (!containerRef || view !== 'machine' || stopHit || (!firing && !autoPlay)) return;
+  if (!containerRef || view !== 'machine' || stopHit || (!firing && !sliderFiring && !autoPlay)) return;
 
-  // 若餘球歸零且自動打開啟，提示貸球
+  // 若餘球歸零且籌碼足夠，自動借珠 125 顆立刻繼續打
   if (ic.balls <= 0) {
-    stopAllFiring();
-    showToast('鋼珠已用完！請點擊上方「💴 +125」貸球', 'error');
-    return;
+    if (!ensureBallsOrAutoLend()) {
+      stopAllFiring();
+      return;
+    }
   }
 
   const fired = boardCtrl?.fireBall(power / 100);
@@ -499,7 +545,7 @@ function scheduleNextFire() {
     updateBallHud();
   }
 
-  fireTimer = timers.setTimeout(scheduleNextFire, rushMode ? 240 : 340);
+  fireTimer = timers.setTimeout(scheduleNextFire, rushMode ? 250 : 380);
 }
 
 // ---------- Render Select Panel ----------
@@ -651,23 +697,29 @@ function renderMachineView() {
         <span class="pko-yk-half pko-yk-right">🥟</span>
       </div>
 
-      <div class="pko-board-wrap">
-        <canvas class="pko-physics-canvas" id="pko-physics-canvas"></canvas>
+      <div class="pko-board-stage">
+        <div class="pko-board-wrap">
+          <canvas class="pko-physics-canvas" id="pko-physics-canvas"></canvas>
 
-        <div class="pko-embedded-lcd" id="pko-embedded-lcd">
-          <div class="pko-digits-overlay">
-            <div class="${digitClass(digits[0], 0)}" data-d="0">${digits[0]}</div>
-            <div class="${digitClass(digits[1], 1)}" data-d="1">${digits[1]}</div>
-            <div class="${digitClass(digits[2], 2)}" data-d="2">${digits[2]}</div>
+          <div class="pko-live-pill" id="pko-live-pill">⚪ 待機中・按自動打或發射</div>
+
+          <div class="pko-embedded-lcd" id="pko-embedded-lcd">
+            <div class="pko-digits-overlay">
+              <div class="${digitClass(digits[0], 0)}" data-d="0">${digits[0]}</div>
+              <div class="${digitClass(digits[1], 1)}" data-d="1">${digits[1]}</div>
+              <div class="${digitClass(digits[2], 2)}" data-d="2">${digits[2]}</div>
+            </div>
+            <div class="pko-drama-banner hidden" id="pko-drama-banner"></div>
           </div>
-          <div class="pko-drama-banner hidden" id="pko-drama-banner"></div>
-        </div>
 
-        <div class="pko-holds">
-          ${Array.from({ length: MAX_HOLDS }, (_, i) => `<span class="pko-hold-orb" data-h="${i}"></span>`).join('')}
-        </div>
+          <div class="pko-holds">
+            ${Array.from({ length: MAX_HOLDS }, (_, i) => `<span class="pko-hold-orb" data-h="${i}"></span>`).join('')}
+          </div>
 
-        <div class="pko-right-hint hidden" id="pko-right-hint">👉 切換右打！</div>
+          <div class="pko-warn-banner hidden" id="pko-warn-banner">💡 平常建議拉回「左打」瞄準始動口</div>
+          <div class="pko-right-hint hidden" id="pko-right-hint">👉 切換右打！</div>
+          <div class="pko-zone-pill" id="pko-zone-pill">👈 左打：瞄準中央始動口</div>
+        </div>
       </div>
 
       <div class="pko-console">
@@ -705,7 +757,7 @@ function renderMachineView() {
     },
     onAttackerHit: () => {
       audio.ballAttacker();
-      ic.balls += 10;
+      ic.balls += 15;
       saveIc();
       updateBallHud();
     }
@@ -753,12 +805,24 @@ function bindMachineEvents() {
   });
 
   containerRef.querySelector('#pko-auto-btn')?.addEventListener('click', () => {
-    autoPlay = !autoPlay;
-    if (autoPlay) stopHit = false;
-    audio.btn();
-    updateConsoleUI();
-    if (autoPlay) scheduleNextFire();
-    else if (fireTimer) { timers?.clearTimeout(fireTimer); fireTimer = 0; }
+    const next = !autoPlay;
+    if (next) {
+      if (!ensureBallsOrAutoLend()) {
+        autoPlay = false;
+        updateConsoleUI();
+        return;
+      }
+      autoPlay = true;
+      stopHit = false;
+      audio.btn();
+      updateConsoleUI();
+      scheduleNextFire();
+    } else {
+      autoPlay = false;
+      audio.btn();
+      updateConsoleUI();
+      if (!firing && !sliderFiring && fireTimer) { timers?.clearTimeout(fireTimer); fireTimer = 0; }
+    }
   });
 
   containerRef.querySelector('#pko-side-btn')?.addEventListener('click', () => {
@@ -768,10 +832,32 @@ function bindMachineEvents() {
   });
 
   const slider = containerRef.querySelector('#pko-power-slider');
-  slider?.addEventListener('input', () => {
-    power = Number(slider.value);
-    updateConsoleUI();
-  });
+  if (slider) {
+    slider.addEventListener('pointerdown', () => {
+      power = Number(slider.value);
+      if (ensureBallsOrAutoLend()) {
+        stopHit = false;
+        sliderFiring = true;
+        updateConsoleUI();
+        scheduleNextFire();
+      }
+    });
+    slider.addEventListener('input', () => {
+      power = Number(slider.value);
+      if (ic.balls <= 0) ensureBallsOrAutoLend();
+      updateConsoleUI();
+    });
+    const endSlider = () => {
+      sliderFiring = false;
+      updateConsoleUI();
+      if (!autoPlay && !firing && fireTimer) {
+        timers?.clearTimeout(fireTimer);
+        fireTimer = 0;
+      }
+    };
+    slider.addEventListener('pointerup', endSlider);
+    slider.addEventListener('pointercancel', endSlider);
+  }
 
   containerRef.querySelector('#pko-push-btn')?.addEventListener('click', () => {
     if (pushActive && pushResolver) {
@@ -786,6 +872,7 @@ function bindMachineEvents() {
   if (firePad) {
     const startHold = (e) => {
       e.preventDefault();
+      if (!ensureBallsOrAutoLend()) return;
       if (stopHit) { stopHit = false; }
       firing = true;
       updateConsoleUI();
@@ -794,7 +881,7 @@ function bindMachineEvents() {
     const endHold = () => {
       firing = false;
       updateConsoleUI();
-      if (!autoPlay && fireTimer) {
+      if (!autoPlay && !sliderFiring && fireTimer) {
         timers?.clearTimeout(fireTimer);
         fireTimer = 0;
       }
@@ -906,6 +993,7 @@ export function mount(container) {
   view = 'select';
   exchangeModal = null;
   firing = false;
+  sliderFiring = false;
   autoPlay = false;
   stopHit = false;
   spinning = false;
