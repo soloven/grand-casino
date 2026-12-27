@@ -11,6 +11,7 @@ import './styles/stockMarket.css';
 import './styles/cardGames.css';
 import './styles/pvp.css';
 import './styles/xiangqi.css';
+import './styles/twMahjong.css';
 
 import { wallet } from './core/wallet.js';
 import { audio, initAudioUnlock } from './core/audio.js';
@@ -53,7 +54,7 @@ const CASINO_SUBS = [
   { id: 'bigtwo', label: '✌️ 大老二', mod: bigTwoGame },
   { id: 'chinesepoker', label: '🃏 十三支', mod: chinesePokerGame },
   { id: 'solitaire', label: '🃏 經典接龍', mod: solitaireGame },
-  { id: 'mahjong', label: '🀄 快速麻將', mod: mahjongGame },
+  { id: 'mahjong', label: '🀄 台灣麻將', mod: mahjongGame },
   { id: 'xiangqi', label: '♟️ 象棋專區', mod: xiangqiHubGame }
 ];
 

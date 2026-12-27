@@ -27,7 +27,7 @@ export const AI_BACKFILL_POOL = [
 ];
 
 export const PVP_CATEGORIES = [
-  { id: 'turn', label: '⚔️ 回合(4)', short: '回合混戰' },
+  { id: 'turn', label: '⚔️ 回合(5)', short: '回合混戰' },
   { id: 'tourney', label: '🏆 機台(5)', short: '機台錦標賽' },
   { id: 'strategy', label: '📈 策略(2)', short: '策略競速' },
   { id: 'xiangqi', label: '♟️ 象棋(5)', short: '象棋專區' }
@@ -67,6 +67,18 @@ export const PVP_GAMES = [
     allowedCounts: [2],
     defaultCount: 2,
     modeTag: '固定 2 人'
+  },
+  {
+    id: 'mahjong_tw4',
+    category: 'turn',
+    icon: '🀄',
+    title: '四人台灣麻將',
+    short: '四人麻將',
+    desc: '136 張正宗 16 張規則、算台結算與 AI 自動補位',
+    allowedCounts: [4],
+    defaultCount: 4,
+    directSettle: true,
+    modeTag: '4 人 16 張'
   },
   {
     id: 'duel_pvp',
@@ -387,13 +399,21 @@ export function getPrizeSplitText(maxPlayers, ante) {
 }
 
 // ── 房間 CRUD ──
-async function createRoom({ gameId, maxPlayers = 4, ante = 500, autoFillAI = true } = {}) {
+async function createRoom({ gameId, maxPlayers = 4, ante = 500, autoFillAI = true, twStake = null } = {}) {
   const gDef = PVP_GAME_MAP[gameId];
   if (!gDef) return { ok: false, error: '無效的對戰遊戲模式' };
   const safeMax = gDef.allowedCounts.includes(Number(maxPlayers)) ? Number(maxPlayers) : gDef.defaultCount;
-  const safeAnte = Math.max(100, Math.floor(Number(ante) || 500));
-  if (!wallet.canAfford(safeAnte)) {
-    return { ok: false, error: `籌碼不足以支付底注 $${fmt(safeAnte)}` };
+  const safeTwStake = gDef.directSettle
+    ? {
+      id: twStake?.id || 'mid',
+      base: Math.max(50, Math.floor(Number(twStake?.base) || 300)),
+      tai: Math.max(10, Math.floor(Number(twStake?.tai) || 100))
+    }
+    : null;
+  const safeAnte = safeTwStake ? safeTwStake.base : Math.max(100, Math.floor(Number(ante) || 500));
+  const minCheck = safeTwStake ? (safeTwStake.base + safeTwStake.tai * 3) : safeAnte;
+  if (!wallet.canAfford(minCheck)) {
+    return { ok: false, error: `籌碼不足，至少需要 $${fmt(minCheck)}` };
   }
 
   const myUid = getMyUid();
@@ -412,6 +432,7 @@ async function createRoom({ gameId, maxPlayers = 4, ante = 500, autoFillAI = tru
         gameId,
         maxPlayers: safeMax,
         ante: safeAnte,
+        twStake: safeTwStake,
         autoFillAI: Boolean(autoFillAI),
         hostUid: myUid,
         status: 'waiting',
@@ -453,6 +474,7 @@ async function createRoom({ gameId, maxPlayers = 4, ante = 500, autoFillAI = tru
     gameId,
     maxPlayers: safeMax,
     ante: safeAnte,
+    twStake: safeTwStake,
     autoFillAI: Boolean(autoFillAI),
     hostUid: myUid,
     status: 'waiting',
@@ -812,6 +834,35 @@ async function updateSeatProgress(code, seatId, patch) {
   writeLocalRooms(map, code);
 }
 
+async function updateHostPrivate(code, data) {
+  if (!code) return;
+  if (isUsingFirebase()) {
+    try {
+      await set(ref(db, `rooms/${code}/hostPrivate`), data);
+      return;
+    } catch {}
+  }
+  const map = readLocalRooms();
+  if (!map[code]) return;
+  map[code].hostPrivate = data;
+  writeLocalRooms(map, code);
+}
+
+async function submitPlayerAction(code, action) {
+  if (!code || !action) return;
+  const myUid = getMyUid();
+  if (isUsingFirebase()) {
+    try {
+      await set(ref(db, `rooms/${code}/actions/${myUid}`), action);
+      return;
+    } catch {}
+  }
+  const map = readLocalRooms();
+  if (!map[code]) return;
+  map[code].actions = { ...(map[code].actions || {}), [myUid]: action };
+  writeLocalRooms(map, code);
+}
+
 async function pushFeed(code, text) {
   if (!code || !text) return;
   const item = { text, ts: Date.now() };
@@ -965,6 +1016,9 @@ async function rematchRoom(code) {
 // ── 冪等扣注與派彩（絕對不重複扣款或重複領獎） ──
 function ensureEntryFeePaid(room) {
   if (!room || room.status !== 'playing') return { ok: true, already: true };
+  if (PVP_GAME_MAP[room.gameId]?.directSettle) {
+    return { ok: true, already: true, directSettle: true };
+  }
   const mySeatId = findMySeatId(room);
   if (!mySeatId) return { ok: false, error: '你不在此房間座位中' };
   const key = `gc_pvp_paid_${room.code}_${room.roundSeq || 1}`;
@@ -1083,6 +1137,8 @@ export const roomService = {
   removeAiFromSeat,
   startRoom,
   updateGameState,
+  updateHostPrivate,
+  submitPlayerAction,
   updateSeatProgress,
   pushFeed,
   sendQuickChat,

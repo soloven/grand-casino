@@ -132,9 +132,9 @@ const GAMES = [
     tab: 'casino',
     sub: 'mahjong',
     icon: '🀄',
-    tag: '快節奏對局',
-    title: '二人快速麻將',
-    desc: '64 張精簡牌庫、聽牌提示與雙擊防誤觸出牌',
+    tag: '2人快打 / 4人正宗',
+    title: '台灣麻將',
+    desc: '136 張正宗四人 16 張算台結算、一炮多響與二人極速模式',
     a: '#104f4d',
     b: '#082629'
   },
@@ -167,7 +167,7 @@ const GAMES = [
     icon: '⚔️',
     tag: '即時連線・AI補位',
     title: '多人對戰大廳',
-    desc: '全館 11 款 2～4 人開房 PK、錦標賽與 AI 自動補位',
+    desc: '全館 17 款 2～4 人開房 PK、錦標賽與 AI 自動補位',
     a: '#6d28d9',
     b: '#3b0764'
   },
@@ -226,7 +226,7 @@ export function mount(container, { navigate }) {
           </div>
 
           <button type="button" class="lobby-pvp-cta" id="lobby-pvp-btn">
-            ⚔️ 多人對戰大廳（全館 16 款・AI 自動補位）
+            ⚔️ 多人對戰大廳（全館 17 款・AI 自動補位）
           </button>
           <button type="button" class="lobby-xq-cta" id="lobby-xq-btn">
             🏮 ♟️ 象棋專區（6 大玩法・單人 AI / 連線開房）

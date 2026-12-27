@@ -15,6 +15,9 @@ import {
 } from '../core/aiRoster.js';
 import { openUnifiedSetupModal, renderAiStripBar } from '../components/tableSetupModal.js';
 import { createTimers, fmt, showToast } from '../core/ui.js';
+import { TW_STAKE_PRESETS } from './mahjong/twRules.js';
+import { mountTaiwanMahjong } from './mahjong/taiwanMahjong.js';
+import { setPendingPvpPreset } from './pvpLobby.js';
 
 const WAN_TYPES = ['1m', '2m', '3m', '4m', '5m', '6m', '7m', '8m', '9m'];
 const PIN_TYPES = ['1p', '2p', '3p', '4p', '5p', '6p', '7p', '8p', '9p'];
@@ -265,7 +268,11 @@ function getAnkanOptions(hand, types) {
 
 let timers = null;
 let containerRef = null;
+let navigateRef = null;
 let mountToken = 0;
+let mjMode = 'tw4'; // 'tw4' | 'quick'
+let twStake = TW_STAKE_PRESETS[1];
+let twCtrl = null;
 
 let state = {
   phase: 'setup', // 'setup' | 'player-turn' | 'player-claim' | 'ai-turn' | 'ended'
@@ -741,11 +748,79 @@ function render() {
   if (!containerRef) return;
 
   if (state.phase === 'setup') {
+    if (mjMode === 'tw4') {
+      containerRef.innerHTML = `
+        <div class="game-screen mj-screen">
+          <div class="sev-ante-panel">
+            <div class="sev-hero-card">
+              <div style="font-size:22px;font-weight:900;color:#fef08a;">🀄 台灣麻將（雙模式）</div>
+              <div class="mj-mode-tabs">
+                <button type="button" class="mj-mode-tab active" data-mj-mode="tw4">🀄 四人正宗(16張)</button>
+                <button type="button" class="mj-mode-tab" data-mj-mode="quick">⚡ 二人快速(64張)</button>
+              </div>
+              <div style="font-size:11.5px;color:#cbd5e1;line-height:1.45;">
+                標準 <b>136 張</b>・東南西北四家同桌・<b>一炮多響／搶槓胡／槓上開花</b><br/>
+                正宗台灣算台明細（莊家、連莊、門清一摸三、清一色、大三元）！
+              </div>
+              <div style="font-size:11.5px;color:#fde68a;font-weight:800;">底／台設定</div>
+              <div class="sev-ante-row">
+                ${TW_STAKE_PRESETS.map((sp) => `
+                  <button type="button" class="sev-ante-btn ${twStake.id === sp.id ? 'active' : ''}" data-tw-sp="${sp.id}">${sp.label}</button>
+                `).join('')}
+              </div>
+              <div class="twm-setup-btns">
+                <button type="button" class="btn-emerald sev-cta-btn" id="mj-tw-solo-btn">🤖 單機開桌</button>
+                <button type="button" class="btn-gold sev-cta-btn" id="mj-tw-pvp-btn">⚔️ 4人連線</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+      containerRef.querySelectorAll('[data-mj-mode]').forEach((b) => {
+        b.addEventListener('click', () => { audio.btn(); mjMode = b.dataset.mjMode; render(); });
+      });
+      containerRef.querySelectorAll('[data-tw-sp]').forEach((b) => {
+        b.addEventListener('click', () => {
+          audio.chip();
+          const found = TW_STAKE_PRESETS.find((p) => p.id === b.dataset.twSp);
+          if (found) twStake = found;
+          render();
+        });
+      });
+      containerRef.querySelector('#mj-tw-solo-btn')?.addEventListener('click', () => {
+        if (!wallet.canAfford(twStake.minCash)) {
+          showToast(`籌碼不足，至少需要 $${fmt(twStake.minCash)}`, 'error');
+          audio.lose();
+          return;
+        }
+        audio.mahjongAction();
+        twCtrl = mountTaiwanMahjong(containerRef, {
+          mode: 'solo',
+          stake: twStake,
+          onLeave: () => {
+            twCtrl?.unmount?.();
+            twCtrl = null;
+            render();
+          }
+        });
+      });
+      containerRef.querySelector('#mj-tw-pvp-btn')?.addEventListener('click', () => {
+        audio.btn();
+        setPendingPvpPreset({ category: 'turn', gameId: 'mahjong_tw4', twStake });
+        navigateRef?.('pvp');
+      });
+      return;
+    }
+
     containerRef.innerHTML = `
       <div class="game-screen mj-screen">
         <div class="sev-ante-panel">
           <div class="sev-hero-card">
-            <div style="font-size:23px;font-weight:900;color:#fef08a;">🀄 快速麻將（2～4 人）</div>
+            <div style="font-size:22px;font-weight:900;color:#fef08a;">⚡ 快速麻將（2～4 人）</div>
+            <div class="mj-mode-tabs">
+              <button type="button" class="mj-mode-tab" data-mj-mode="tw4">🀄 四人正宗(16張)</button>
+              <button type="button" class="mj-mode-tab active" data-mj-mode="quick">⚡ 二人快速(64張)</button>
+            </div>
             <div style="font-size:11.5px;color:#cbd5e1;line-height:1.4;">
               2人精簡 64 張 ｜ <b>3人擴充 100 張(+筒)</b> ｜ <b>4人完整 136 張(+條)</b><br/>
               逆時針吃碰槓胡、放槍／自摸獨立扣款與破產清桌！
@@ -773,6 +848,9 @@ function render() {
         </div>
       </div>
     `;
+    containerRef.querySelectorAll('[data-mj-mode]').forEach((b) => {
+      b.addEventListener('click', () => { audio.btn(); mjMode = b.dataset.mjMode; render(); });
+    });
     containerRef.querySelectorAll('[data-mj-cnt]').forEach((b) => {
       b.addEventListener('click', () => { audio.btn(); state.playerCount = Number(b.dataset.mjCnt); render(); });
     });
@@ -1031,8 +1109,9 @@ function bindEvents() {
   });
 }
 
-export function mount(container) {
+export function mount(container, { navigate } = {}) {
   containerRef = container;
+  navigateRef = navigate;
   mountToken += 1;
   timers = createTimers();
   render();
@@ -1040,8 +1119,13 @@ export function mount(container) {
 
 export function unmount() {
   mountToken += 1;
+  if (twCtrl) {
+    twCtrl.unmount?.();
+    twCtrl = null;
+  }
   pachinkoFX.clearAll();
   timers?.clearAll();
   timers = null;
   containerRef = null;
+  navigateRef = null;
 }

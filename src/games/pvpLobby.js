@@ -22,6 +22,8 @@ import * as adventureGame from './adventure.js';
 import { createInitialMonopolyPvpState, mountMonopolyPvp } from './pvp/monopolyPvp.js';
 import { createInitialBlackjackState, mountBlackjackPvp } from './pvp/blackjackPvp.js';
 import { createInitialMahjongState, mountMahjongPvp } from './pvp/mahjongPvp.js';
+import { createInitialTwMahjongState, mountTaiwanMahjong } from './mahjong/taiwanMahjong.js';
+import { TW_STAKE_PRESETS } from './mahjong/twRules.js';
 import { createInitialDuelState, mountDuelPvp } from './pvp/duelPvp.js';
 import { createInitialStockPvpState, mountStockPvp } from './pvp/stockPvp.js';
 import { createInitialClassicPvpState, mountClassicXiangqi } from './xiangqi/classicXiangqi.js';
@@ -52,6 +54,7 @@ function buildInitialGameState(gameId, room) {
   if (gameId === 'monopoly_pvp') return createInitialMonopolyPvpState(room);
   if (gameId === 'blackjack_pvp') return createInitialBlackjackState(room);
   if (gameId === 'mahjong_pvp') return createInitialMahjongState(room);
+  if (gameId === 'mahjong_tw4') return createInitialTwMahjongState(room);
   if (gameId === 'duel_pvp') return createInitialDuelState(room);
   if (gameId === 'stock_pvp') return createInitialStockPvpState(room);
   if (gameId === 'xiangqi_classic') return createInitialClassicPvpState(room);
@@ -63,8 +66,8 @@ function buildInitialGameState(gameId, room) {
 }
 
 let pendingPreset = null;
-export function setPendingPvpPreset({ category, gameId, ante } = {}) {
-  pendingPreset = { category, gameId, ante };
+export function setPendingPvpPreset({ category, gameId, ante, twStake } = {}) {
+  pendingPreset = { category, gameId, ante, twStake };
 }
 
 let rootEl = null;
@@ -74,6 +77,7 @@ let selCategory = 'turn';
 let selGameId = 'monopoly_pvp';
 let createMax = 4;
 let createAnte = 500;
+let createTwStake = TW_STAKE_PRESETS[1];
 let createAutoAI = true;
 let openRooms = [];
 let activeCode = null;
@@ -192,6 +196,8 @@ function mountActiveMatch(room) {
     activeCtrl = mountBlackjackPvp(shell, { room, myUid, onFinish, onLeave });
   } else if (room.gameId === 'mahjong_pvp') {
     activeCtrl = mountMahjongPvp(shell, { room, myUid, onFinish, onLeave });
+  } else if (room.gameId === 'mahjong_tw4') {
+    activeCtrl = mountTaiwanMahjong(shell, { mode: 'pvp', room, myUid, onLeave });
   } else if (room.gameId === 'duel_pvp') {
     activeCtrl = mountDuelPvp(shell, { room, myUid, onFinish, onLeave });
   } else if (room.gameId === 'stock_pvp') {
@@ -253,20 +259,31 @@ function renderBrowse() {
             `).join('')}
           </div>
         </div>
-        <div class="pvp-row">
-          <span class="pvp-lbl">底注</span>
-          <div class="pvp-chips">
-            ${PVP_ANTE_OPTIONS.map((amt) => `
-              <button type="button" class="pvp-chip-btn ${createAnte === amt ? 'active' : ''}" data-ante="${amt}">$${fmt(amt)}</button>
-            `).join('')}
+        ${gDef.directSettle ? `
+          <div class="pvp-row">
+            <span class="pvp-lbl">底/台</span>
+            <div class="pvp-chips">
+              ${TW_STAKE_PRESETS.map((sp) => `
+                <button type="button" class="pvp-chip-btn ${createTwStake.id === sp.id ? 'active' : ''}" data-twstake="${sp.id}">${sp.label}</button>
+              `).join('')}
+            </div>
           </div>
-        </div>
+        ` : `
+          <div class="pvp-row">
+            <span class="pvp-lbl">底注</span>
+            <div class="pvp-chips">
+              ${PVP_ANTE_OPTIONS.map((amt) => `
+                <button type="button" class="pvp-chip-btn ${createAnte === amt ? 'active' : ''}" data-ante="${amt}">$${fmt(amt)}</button>
+              `).join('')}
+            </div>
+          </div>
+        `}
         <button type="button" class="pvp-ai-toggle ${createAutoAI ? 'on' : ''}" id="pvp-ai-auto-btn">
           <span>🤖 空位自動由 AI 補滿</span>
           <b>${createAutoAI ? '✅ 開啟' : '關閉'}</b>
         </button>
-        <div class="pvp-split-hint">${getPrizeSplitText(createMax, createAnte)}</div>
-        <button type="button" class="btn-gold pvp-cta-btn" id="pvp-create-btn">🚀 建立房間（底注 $${fmt(createAnte)}）</button>
+        <div class="pvp-split-hint">${gDef.directSettle ? `🀄 正宗算台直接結算：底 $${fmt(createTwStake.base)} ＋ 台數 × $${fmt(createTwStake.tai)}` : getPrizeSplitText(createMax, createAnte)}</div>
+        <button type="button" class="btn-gold pvp-cta-btn" id="pvp-create-btn">${gDef.directSettle ? `🚀 建立四人麻將房（${createTwStake.label}）` : `🚀 建立房間（底注 $${fmt(createAnte)}）`}</button>
       </section>
 
       <section class="pvp-join-box">
@@ -328,6 +345,14 @@ function renderBrowse() {
   rootEl.querySelectorAll('[data-ante]').forEach((b) => {
     b.addEventListener('click', () => { audio.btn(); createAnte = Number(b.dataset.ante); render(); });
   });
+  rootEl.querySelectorAll('[data-twstake]').forEach((b) => {
+    b.addEventListener('click', () => {
+      audio.btn();
+      const found = TW_STAKE_PRESETS.find((p) => p.id === b.dataset.twstake);
+      if (found) createTwStake = found;
+      render();
+    });
+  });
   rootEl.querySelector('#pvp-ai-auto-btn')?.addEventListener('click', () => {
     audio.btn();
     createAutoAI = !createAutoAI;
@@ -339,7 +364,8 @@ function renderBrowse() {
       gameId: selGameId,
       maxPlayers: createMax,
       ante: createAnte,
-      autoFillAI: createAutoAI
+      autoFillAI: createAutoAI,
+      twStake: gDef.directSettle ? createTwStake : null
     });
     if (!res.ok) { showToast(res.error, 'error'); return; }
     showToast(`已建立房間 #${res.code}！`, 'gold');
@@ -385,8 +411,9 @@ function renderWaiting() {
       </div>
 
       <div class="pvp-pot-bar">
-        <span>💰 底注 <b>$${fmt(room.ante)}</b></span>
-        <span>${getPrizeSplitText(room.maxPlayers, room.ante)}</span>
+        ${gDef.directSettle
+          ? `<span>🀄 底／台 <b>${room.twStake?.base || 300}底 / ${room.twStake?.tai || 100}台</b></span><span>正宗 16 張直接算台結算（不收固定入場費）</span>`
+          : `<span>💰 底注 <b>$${fmt(room.ante)}</b></span><span>${getPrizeSplitText(room.maxPlayers, room.ante)}</span>`}
       </div>
 
       ${isHost ? `
@@ -537,6 +564,7 @@ export function mount(container, { navigate } = {}) {
     if (pendingPreset.category) selCategory = pendingPreset.category;
     if (pendingPreset.gameId) selGameId = pendingPreset.gameId;
     if (pendingPreset.ante) createAnte = pendingPreset.ante;
+    if (pendingPreset.twStake) createTwStake = pendingPreset.twStake;
     const gd = PVP_GAME_MAP[selGameId];
     if (gd) createMax = gd.defaultCount;
     pendingPreset = null;
