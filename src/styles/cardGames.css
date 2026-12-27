@@ -932,6 +932,366 @@
   flex-shrink: 0;
 }
 
+/* ========== 牌桌留牌展示・浮動結算・查看牌桌 ========== */
+.table-result-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  z-index: 60;
+  background: rgba(4, 9, 22, 0.56);
+  backdrop-filter: blur(2.5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+
+.table-result-card {
+  width: min(100%, 348px);
+  max-height: 88%;
+  overflow-y: auto;
+  border-radius: 18px;
+  padding: 14px 12px;
+  background: linear-gradient(160deg, rgba(24, 20, 58, 0.94), rgba(10, 16, 36, 0.94));
+  border: 2px solid #facc15;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: center;
+}
+
+.table-result-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  gap: 6px;
+}
+
+.table-result-actions button,
+.table-peek-bar button {
+  min-height: 46px;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.table-peek-bar {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr;
+  gap: 6px;
+  width: 100%;
+  flex-shrink: 0;
+}
+
+/* --- 大老二各家留牌區・棄牌堆疊・出牌紀錄 --- */
+.bt-screen {
+  position: relative;
+}
+
+.bt-ai-zones {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  flex-shrink: 0;
+}
+
+.bt-zone-box {
+  position: relative;
+  min-height: 44px;
+  padding: 3px 4px;
+  border-radius: 10px;
+  background: rgba(6, 28, 22, 0.72);
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.bt-zone-box.lead {
+  border-color: #fde047;
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.65);
+  background: rgba(42, 68, 20, 0.85);
+}
+
+.bt-zone-head {
+  font-size: 9.5px;
+  font-weight: 900;
+  color: #fde68a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.bt-mini-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  min-height: 28px;
+}
+
+.bt-mini-c {
+  width: 22px;
+  height: 30px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #ffffff, #e2e8f0);
+  border: 1px solid #94a3b8;
+  color: #0f172a;
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  flex-shrink: 0;
+}
+
+.bt-mini-c + .bt-mini-c {
+  margin-left: -6px;
+}
+
+.bt-mini-c.red { color: #dc2626; }
+.bt-mini-c.rem { opacity: 0.92; border-color: #cbd5e1; width: 19px; height: 26px; font-size: 8.5px; }
+
+.bt-pass-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(127, 29, 29, 0.72);
+  border: 1px solid rgba(252, 165, 165, 0.55);
+  color: #fecaca;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+}
+
+.bt-zone-empty {
+  font-size: 9.5px;
+  color: rgba(255, 255, 255, 0.35);
+  font-weight: 700;
+}
+
+.bt-my-zone {
+  width: 100%;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 8px;
+  min-height: 36px;
+  border-radius: 10px;
+  background: rgba(6, 26, 21, 0.78);
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+}
+
+.bt-my-zone.lead {
+  border-color: #fde047;
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.55);
+}
+
+.bt-discard-stack {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  width: 100%;
+  padding: 3px 6px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px dashed rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+
+.bt-stack-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  opacity: 0.72;
+  transform: scale(0.86);
+}
+
+.bt-stack-item.latest {
+  opacity: 0.96;
+  transform: scale(0.95);
+}
+
+.bt-stack-who {
+  font-size: 8.5px;
+  color: #cbd5e1;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.bt-hist-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 52dvh;
+  overflow-y: auto;
+  text-align: left;
+}
+
+.bt-hist-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.32);
+  font-size: 11px;
+  color: #e2e8f0;
+}
+
+/* --- 十三支迷你實體牌攤開 & 正在比對亮框 --- */
+.cp-show-lane.comparing {
+  border: 2px solid #fde047;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.75);
+  background: rgba(180, 83, 9, 0.28);
+  transform: scale(1.03);
+}
+
+.cp-tiny-cards {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  margin-top: 3px;
+}
+
+.cp-tiny-c {
+  width: 22px;
+  height: 30px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #ffffff, #e2e8f0);
+  border: 1px solid #94a3b8;
+  color: #0f172a;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1.02;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  flex-shrink: 0;
+}
+
+.cp-tiny-c + .cp-tiny-c {
+  margin-left: -4px;
+}
+
+.cp-tiny-c.red { color: #dc2626; }
+.cp-lane-res-win { color: #34d399; font-weight: 900; }
+.cp-lane-res-lose { color: #fb7185; font-weight: 900; }
+
+/* --- 排七最新出牌發光與蓋牌攤開 --- */
+.sev-screen {
+  position: relative;
+}
+
+.sev-mini-card {
+  position: relative;
+}
+
+.sev-mini-card.just-played {
+  border: 2px solid #fde047;
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.95), 0 0 6px #38bdf8;
+  animation: sevCardPulse 0.95s ease-in-out infinite alternate;
+  z-index: 4;
+}
+
+@keyframes sevCardPulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.06); }
+}
+
+.sev-who-tag {
+  position: absolute;
+  top: -8px;
+  right: -7px;
+  min-width: 17px;
+  height: 17px;
+  border-radius: 999px;
+  background: #0f172a;
+  border: 1.5px solid #fde047;
+  font-size: 10px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 6;
+}
+
+.sev-ext-cnt {
+  font-size: 9px;
+  color: #7dd3fc;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.sev-cover-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 9px;
+  background: rgba(127, 29, 29, 0.42);
+  border: 1px solid rgba(252, 165, 165, 0.38);
+  flex-shrink: 0;
+  overflow-x: auto;
+}
+
+.sev-cover-lbl {
+  font-size: 10px;
+  font-weight: 900;
+  color: #fecaca;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.sev-reveal-covers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.sev-rev-seat {
+  padding: 5px 6px;
+  border-radius: 10px;
+  background: rgba(6, 22, 18, 0.88);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sev-rev-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 900;
+  color: #fef9c3;
+}
+
+.sev-rev-cards {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  overflow: hidden;
+  min-height: 26px;
+}
+
 /* ========== ✌️ 大老二 (Big Two) ========== */
 .bt-screen {
   height: 100%;

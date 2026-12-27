@@ -284,6 +284,10 @@ let state = {
   selectedIdx: -1,
   lastDiscard: null,
   lastDiscardBySeat: -1,
+  discardSeq: 0,
+  lastDiscardSeq: 0,
+  winnerSeat: -1,
+  peekTable: false,
   claimActions: null,
   playerLastDelta: 0,
   tableShake: false,
@@ -291,6 +295,18 @@ let state = {
   resultModal: null,
   rinshan: false
 };
+
+function tileOf(item) {
+  return typeof item === 'string' ? item : item.t;
+}
+
+function pushDiscard(seat, tile) {
+  state.discardSeq += 1;
+  state.lastDiscardSeq = state.discardSeq;
+  state.rivers[seat].push({ t: tile, seq: state.discardSeq });
+  state.lastDiscard = tile;
+  state.lastDiscardBySeat = seat;
+}
 
 function aiAtSeat(seat) {
   const idx = state.activeSeats[seat];
@@ -307,7 +323,7 @@ function visibleCountMap() {
   const m = Object.create(null);
   const add = (t) => { m[t] = (m[t] || 0) + 1; };
   (state.hands[0] || []).forEach(add);
-  state.rivers.forEach((r) => r.forEach(add));
+  state.rivers.forEach((r) => r.forEach((it) => add(tileOf(it))));
   state.melds.forEach((ms) => ms.forEach((g) => g.tiles.forEach(add)));
   return m;
 }
@@ -362,6 +378,10 @@ function startHand() {
   state.resultModal = null;
   state.lastDiscard = null;
   state.lastDiscardBySeat = -1;
+  state.discardSeq = 0;
+  state.lastDiscardSeq = 0;
+  state.winnerSeat = -1;
+  state.peekTable = false;
   state.rinshan = false;
   audio.mahjongAction();
   playerDraw(false);
@@ -457,9 +477,7 @@ function handleAfterDiscard(fromSeat, tile) {
         const dropIdx = pickAiDiscardIdx(state.hands[s]);
         const drop = state.hands[s].splice(dropIdx, 1)[0];
         state.hands[s] = sortTiles(state.hands[s]);
-        state.rivers[s].push(drop);
-        state.lastDiscard = drop;
-        state.lastDiscardBySeat = s;
+        pushDiscard(s, drop);
         audio.mahjongTile();
         handleAfterDiscard(s, drop);
       }, 420);
@@ -499,9 +517,7 @@ function aiTurn(seat) {
   const pickIdx = pickAiDiscardIdx(state.hands[seat]);
   const discard = state.hands[seat].splice(pickIdx, 1)[0];
   state.hands[seat] = sortTiles(state.hands[seat]);
-  state.rivers[seat].push(discard);
-  state.lastDiscard = discard;
-  state.lastDiscardBySeat = seat;
+  pushDiscard(seat, discard);
   audio.mahjongTile();
   handleAfterDiscard(seat, discard);
 }
@@ -510,11 +526,9 @@ function playerDiscard(idx) {
   if (state.phase !== 'player-turn') return;
   const tile = state.hands[0].splice(idx, 1)[0];
   state.hands[0] = sortTiles(state.hands[0]);
-  state.rivers[0].push(tile);
+  pushDiscard(0, tile);
   state.selectedIdx = -1;
   state.drawnTileIdx = -1;
-  state.lastDiscard = tile;
-  state.lastDiscardBySeat = 0;
   state.rinshan = false;
   audio.mahjongTile();
   handleAfterDiscard(0, tile);
@@ -529,6 +543,8 @@ function removeTiles(arr, list) {
 
 function endDraw() {
   state.phase = 'ended';
+  state.winnerSeat = -1;
+  state.peekTable = false;
   state.resultModal = { winnerSeat: -1, title: '🤝 流局', items: [], totalTai: 0, delta: 0, drained: false, allBankrupt: false, clearBonus: 0 };
   state.statusMsg = '牌牆已空，本局流局！';
   render();
@@ -536,6 +552,8 @@ function endDraw() {
 
 function finishRound(winnerSeat, scored, headline, { isZimo = false, discarderSeat = -1 } = {}) {
   state.phase = 'ended';
+  state.winnerSeat = winnerSeat;
+  state.peekTable = false;
   const rawPerPayer = scored.totalTai * state.betPerTai;
   let drainedAny = false;
   const payers = isZimo
@@ -767,12 +785,40 @@ function render() {
   });
   const aiRiversMerged = [];
   for (let s = 1; s < state.activeCount; s += 1) {
-    (state.rivers[s] || []).forEach((t, i) => {
-      aiRiversMerged.push({ t, latest: state.lastDiscardBySeat === s && i === state.rivers[s].length - 1 });
+    (state.rivers[s] || []).forEach((it) => {
+      const t = tileOf(it);
+      const seq = typeof it === 'object' ? it.seq : -1;
+      aiRiversMerged.push({ t, seq, latest: seq === state.lastDiscardSeq && state.lastDiscardSeq > 0 });
     });
   }
+  aiRiversMerged.sort((a, b) => a.seq - b.seq);
   const survivingCount = state.tableAis.filter((a) => !a.bankrupt).length;
   const allBankrupt = state.tableAis.length > 0 && survivingCount === 0;
+  const revealHtml = state.phase === 'ended' ? `
+    <div class="mj-reveal-box">
+      ${Array.from({ length: Math.max(0, state.activeCount - 1) }, (_, i) => i + 1).map((s) => {
+        const isWin = s === state.winnerSeat;
+        const waits = !isWin ? getTenpaiWaits(state.hands[s] || [], state.melds[s] || [], visibleCountMap(), state.activeTileTypes) : [];
+        const badge = isWin
+          ? '<span style="color:#6ee7b7;">🎉 胡牌</span>'
+          : (waits.length > 0
+            ? `<span style="color:#fbbf24;">🔥 聽 ${waits.slice(0, 3).map((w) => tileShortLabel(w.tile)).join('')}</span>`
+            : '<span style="color:#94a3b8;">未聽</span>');
+        const meldTiles = (state.melds[s] || []).map((m) =>
+          `<div class="mj-meld-group">${m.tiles.map((t) => `<span class="mj-tile xs ${tileClass(t)}">${tileShortLabel(t)}</span>`).join('')}</div>`
+        ).join('');
+        const handTiles = sortTiles(state.hands[s] || []).map((t) =>
+          `<span class="mj-tile xs ${tileClass(t)}">${tileShortLabel(t)}</span>`
+        ).join('');
+        return `
+          <div class="mj-rev-row">
+            <div class="mj-rev-head"><span>${whoLabel(s)}</span>${badge}</div>
+            <div class="mj-rev-tiles">${meldTiles}${handTiles}</div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  ` : '';
 
   containerRef.innerHTML = `
     <div class="game-screen mj-screen ${state.tableShake ? 'table-shake' : ''}">
@@ -784,10 +830,15 @@ function render() {
               ? aiRiversMerged.map((it) => `<span class="mj-tile sm ${tileClass(it.t)} ${it.latest ? 'latest' : ''}">${tileShortLabel(it.t)}</span>`).join('')
               : `<span style="font-size:11px;color:rgba(255,255,255,0.45);">對手河牌區（牌山 ${state.wall.length} 張）</span>`}
           </div>
+          ${revealHtml}
           <div class="mj-status">${state.statusMsg}</div>
           <div class="mj-river">
             ${(state.rivers[0] || []).length
-              ? state.rivers[0].map((t, i) => `<span class="mj-tile sm ${tileClass(t)} ${state.lastDiscardBySeat === 0 && i === state.rivers[0].length - 1 ? 'latest' : ''}">${tileShortLabel(t)}</span>`).join('')
+              ? state.rivers[0].map((it) => {
+                  const t = tileOf(it);
+                  const isLatest = typeof it === 'object' && it.seq === state.lastDiscardSeq && state.lastDiscardSeq > 0;
+                  return `<span class="mj-tile sm ${tileClass(t)} ${isLatest ? 'latest' : ''}">${tileShortLabel(t)}</span>`;
+                }).join('')
               : '<span style="font-size:11px;color:rgba(255,255,255,0.45);">你的河牌區</span>'}
           </div>
           ${renderMelds(state.melds[0])}
@@ -797,23 +848,25 @@ function render() {
       ${actionsHtml ? `<div class="mj-action-bar">${actionsHtml}</div>` : ''}
 
       <div class="mj-hand-box">
-        ${state.phase === 'ended' ? (allBankrupt ? `
-          <button type="button" class="btn-gold" id="mj-next-ai-btn" style="min-height:48px;font-size:14.5px;width:100%;">
-            🔄 邀請新一批 AI 重新開桌
-          </button>
+        ${state.phase === 'ended' ? `
+          <div class="table-peek-bar">
+            ${state.resultModal && state.peekTable ? '<button type="button" class="btn-dark" id="mj-show-res-btn">📊 顯示結算</button>' : ''}
+            ${allBankrupt ? `
+              <button type="button" class="btn-gold" id="mj-next-ai-btn">🔄 邀請新一批 AI</button>
+            ` : `
+              <button type="button" class="btn-gold" id="mj-start-btn">▶️ 下一局（${1 + survivingCount}人・$${fmt(state.betPerTai)}）</button>
+            `}
+          </div>
+          <div class="mj-hand-rows">${renderHandRows()}</div>
         ` : `
-          <button type="button" class="btn-gold" id="mj-start-btn" style="min-height:48px;font-size:15px;width:100%;">
-            🀄 下一局（剩餘 ${1 + survivingCount} 人・每台 $${fmt(state.betPerTai)}）
-          </button>
-        `) : `
           <div class="mj-tenpai-hint">${renderTenpaiHint()}</div>
           <div class="mj-hand-rows">${renderHandRows()}</div>
         `}
       </div>
     </div>
 
-    ${state.resultModal ? `
-      <div class="modal-backdrop">
+    ${state.resultModal && !state.peekTable ? `
+      <div class="modal-backdrop soft">
         <div class="modal-card">
           <div class="modal-title">${state.resultModal.title}</div>
           ${state.resultModal.allBankrupt ? `<div class="pk-clear-banner" style="margin-bottom:8px;">🏆 清桌大獲全勝！獎金 +$${fmt(state.resultModal.clearBonus)}</div>` : ''}
@@ -831,10 +884,10 @@ function render() {
             </div>
           ` : `<p style="text-align:center;color:#b6add4;">雙方無輸贏，不計籌碼。</p>`}
           <div class="modal-actions">
-            <button type="button" class="btn-dark" id="mj-modal-close">看牌面</button>
+            <button type="button" class="btn-dark" id="mj-modal-close">👁️ 查看牌桌</button>
             ${state.resultModal.allBankrupt
               ? '<button type="button" class="btn-gold" id="mj-modal-next-ai">🔄 邀請新 AI</button>'
-              : `<button type="button" class="btn-gold" id="mj-modal-next">下一局(${1 + survivingCount}人)</button>`}
+              : `<button type="button" class="btn-gold" id="mj-modal-next">▶️ 下一局(${1 + survivingCount}人)</button>`}
           </div>
         </div>
       </div>
@@ -858,7 +911,11 @@ function bindEvents() {
     startNewTable();
   });
   containerRef.querySelector('#mj-modal-close')?.addEventListener('click', () => {
-    state.resultModal = null;
+    state.peekTable = true;
+    render();
+  });
+  containerRef.querySelector('#mj-show-res-btn')?.addEventListener('click', () => {
+    state.peekTable = false;
     render();
   });
 
@@ -891,7 +948,6 @@ function bindEvents() {
 
   containerRef.querySelector('#mj-ron-btn')?.addEventListener('click', () => {
     const ca = state.claimActions;
-    state.rivers[ca.fromSeat].pop();
     const scored = scoreTai([...state.hands[0], ca.tile], state.melds[0], { isZimo: false, isRinshan: false, isHaitei: state.wall.length === 0 }, state.activeTileTypes);
     finishRound(0, scored, `🎉 榮胡【${tileLabel(ca.tile)}】！`, { isZimo: false, discarderSeat: ca.fromSeat });
   });

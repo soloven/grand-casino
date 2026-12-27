@@ -46,6 +46,8 @@ let state = {
   turn: 0,
   round: 1,
   mustPlayS7: false,
+  lastPlayedCard: null, // { id, suit, rank, seat, icon }
+  peekTable: false,
   playerLastDelta: 0,
   tableShake: false,
   lastAction: '選擇人數、底注與 AI 初始籌碼，點擊「開局發牌」！',
@@ -155,6 +157,8 @@ function startHand() {
   state.turn = starter >= 0 ? starter : 0;
   state.round = 1;
   state.mustPlayS7 = true;
+  state.lastPlayedCard = null;
+  state.peekTable = false;
   state.result = null;
   audio.cardDeal();
 
@@ -183,6 +187,13 @@ function playCard(seat, cardId) {
     tr.max = Math.max(tr.max, card.rank);
   }
   state.mustPlayS7 = false;
+  state.lastPlayedCard = {
+    id: card.id,
+    suit: card.suit,
+    rank: card.rank,
+    seat,
+    icon: seat === 0 ? '🧑' : (aiAtSeat(seat)?.icon || '🤖')
+  };
   audio.cardDeal();
   state.lastAction = `${whoLabel(seat)} 打出 ${card.sym}${RANK_LABEL[card.rank]}`;
   advanceTurn();
@@ -348,18 +359,26 @@ function advanceTurn() {
 
 function renderLane(suit) {
   const tr = state.tracks[suit.id];
+  const lp = state.lastPlayedCard;
   const minTxt = tr && tr.min < 7 ? `${suit.sym}${RANK_LABEL[tr.min]}` : '最小';
   const maxTxt = tr && tr.max > 7 ? `${suit.sym}${RANK_LABEL[tr.max]}` : '最大';
+  const isMinLast = Boolean(lp && lp.suit === suit.id && lp.rank === tr?.min && lp.rank < 7);
+  const is7Last = Boolean(lp && lp.suit === suit.id && lp.rank === 7);
+  const isMaxLast = Boolean(lp && lp.suit === suit.id && lp.rank === tr?.max && lp.rank > 7);
+  const leftCnt = tr && tr.min < 7 ? 7 - tr.min : 0;
+  const rightCnt = tr && tr.max > 7 ? tr.max - 7 : 0;
   return `
     <div class="sev-lane">
       <div class="sev-lane-suit ${suit.red ? 'red' : ''}">${suit.sym}</div>
       <div class="sev-lane-track">
         <div class="sev-slot-side left">
-          <div class="sev-mini-card ${tr && tr.min < 7 ? (suit.red ? 'red' : '') : 'empty'}">${minTxt}</div>
+          ${leftCnt > 1 ? `<span class="sev-ext-cnt">${leftCnt}張</span>` : ''}
+          <div class="sev-mini-card ${tr && tr.min < 7 ? (suit.red ? 'red' : '') : 'empty'} ${isMinLast ? 'just-played' : ''}">${minTxt}${isMinLast ? `<span class="sev-who-tag">${lp.icon}</span>` : ''}</div>
         </div>
-        <div class="sev-mini-card ${tr ? `center7 ${suit.red ? 'red' : ''}` : 'empty'}">${suit.sym}7</div>
+        <div class="sev-mini-card ${tr ? `center7 ${suit.red ? 'red' : ''}` : 'empty'} ${is7Last ? 'just-played' : ''}">${suit.sym}7${is7Last ? `<span class="sev-who-tag">${lp.icon}</span>` : ''}</div>
         <div class="sev-slot-side right">
-          <div class="sev-mini-card ${tr && tr.max > 7 ? (suit.red ? 'red' : '') : 'empty'}">${maxTxt}</div>
+          <div class="sev-mini-card ${tr && tr.max > 7 ? (suit.red ? 'red' : '') : 'empty'} ${isMaxLast ? 'just-played' : ''}">${maxTxt}${isMaxLast ? `<span class="sev-who-tag">${lp.icon}</span>` : ''}</div>
+          ${rightCnt > 1 ? `<span class="sev-ext-cnt">${rightCnt}張</span>` : ''}
         </div>
       </div>
     </div>
@@ -453,77 +472,124 @@ function render() {
     return;
   }
 
-  if (state.phase === 'done' && state.result) {
-    const r = state.result;
-    const minPts = r.rows[0].pts;
-    const survivingCount = state.tableAis.filter((a) => !a.bankrupt).length;
-    containerRef.innerHTML = `
-      <div class="sev-screen ${state.tableShake ? 'table-shake' : ''}">
-        ${renderSeats(true)}
-        <div class="sev-result-panel">
-          <div class="sev-hero-card">
-            ${r.allBankrupt ? `<div class="pk-clear-banner">🏆 清桌大獲全勝！額外獎金 +$${fmt(r.clearBonus)}</div>` : ''}
-            <div style="font-size:21px;font-weight:900;color:${r.allBankrupt || r.payout > 0 ? '#fde047' : '#fb7185'};">
-              ${r.allBankrupt ? '👑 全場對手破產！' : r.perfectDragon ? '🐉 斷龍完勝 ×2！' : r.payout > 0 ? '🏆 恭喜獲勝！' : '💸 本局落敗'}
-            </div>
-            <div class="pk-player-delta-bar">
-              <span>🧑 你本局淨額</span>
-              <b class="${state.playerLastDelta >= 0 ? 'pk-delta-pos' : 'pk-delta-neg'}">${state.playerLastDelta >= 0 ? '+' : '-'}$${fmt(Math.abs(state.playerLastDelta))}</b>
-            </div>
-            <div class="sev-score-table">
-              ${r.rows.map((row) => `
-                <div class="sev-score-row ${row.pts === minPts ? 'win' : ''}">
-                  <span>${row.label}${row.bankruptNow ? '<span class="seat-tag-drained">💸破產</span>' : ''}</span>
-                  <span>蓋${row.cnt} · <b>${row.pts}點</b> · <b class="${row.delta >= 0 ? 'pk-delta-pos' : 'pk-delta-neg'}">${row.delta >= 0 ? '+' : '-'}$${fmt(Math.abs(row.delta))}</b></span>
-                </div>
-              `).join('')}
-            </div>
-            ${r.allBankrupt ? `
-              <button type="button" class="btn-gold sev-cta-btn" id="sev-fresh-btn">🔄 邀請新一批 AI 重新開桌</button>
-            ` : `
-              <button type="button" class="btn-gold sev-cta-btn" id="sev-again-btn">🔁 下一局（剩餘 ${1 + survivingCount} 人・$${fmt(state.ante)}）</button>
-            `}
-            <button type="button" class="btn-dark sev-cta-btn" id="sev-chg-ante" style="min-height:44px;font-size:13px;">⚙️ 變更人數／底注／籌碼</button>
-          </div>
-        </div>
-      </div>
-    `;
-    containerRef.querySelector('#sev-again-btn')?.addEventListener('click', () => { audio.btn(); startHand(); });
-    containerRef.querySelector('#sev-fresh-btn')?.addEventListener('click', () => {
-      audio.btn();
-      state.rosterOffset += Math.max(1, state.playerCount - 1);
-      startNewTable();
-    });
-    containerRef.querySelector('#sev-chg-ante')?.addEventListener('click', () => { audio.btn(); state.phase = 'ante'; render(); });
-    return;
-  }
-
-  const isPlayerTurn = state.turn === 0;
+  const isDone = state.phase === 'done' && Boolean(state.result);
+  const r = state.result;
+  const minPts = isDone ? r.rows[0].pts : 0;
+  const survivingCount = state.tableAis.filter((a) => !a.bankrupt).length;
+  const isPlayerTurn = state.phase === 'play' && state.turn === 0;
   const legalIds = new Set(isPlayerTurn ? getLegalCards(0).map((c) => c.id) : []);
   const coverMode = isPlayerTurn && legalIds.size === 0;
 
-  containerRef.innerHTML = `
-    <div class="sev-screen ${state.tableShake ? 'table-shake' : ''}">
-      ${renderSeats(false)}
-      <div class="sev-board">${SUITS.map(renderLane).join('')}</div>
-      <div class="sev-status ${coverMode ? 'cover' : ''}">${state.lastAction}</div>
-      <div class="sev-hand-wrap ${coverMode ? 'cover' : ''}">
-        <div class="sev-hand-grid">
-          ${state.hands[0].map((c) => {
-            const isLeg = legalIds.has(c.id);
-            const cls = ['sev-card', c.red ? 'red' : '', coverMode ? 'coverable' : (isLeg ? 'legal' : 'dim')].filter(Boolean).join(' ');
-            return `
-              <div class="${cls}" data-cid="${c.id}">
-                <span class="sev-card-r">${RANK_LABEL[c.rank]}</span>
-                <span class="sev-card-s">${c.sym}</span>
-                ${coverMode ? `<span class="sev-pts-tag">${c.rank}</span>` : ''}
-              </div>
-            `;
-          }).join('')}
+  const miniCoverCards = (arr) => arr.map((c) => `<span class="bt-mini-c rem ${c.red ? 'red' : ''}">${RANK_LABEL[c.rank]}<small style="font-size:8px;">${c.sym}</small></span>`).join('');
+  const revealCoversHtml = isDone ? `
+    <div class="sev-reveal-covers">
+      ${Array.from({ length: state.activeCount }, (_, seat) => {
+        const cov = state.covered[seat] || [];
+        const pts = coveredPoints(seat);
+        return `
+          <div class="sev-rev-seat">
+            <div class="sev-rev-head"><span>${whoLabel(seat)}</span><span>${cov.length === 0 ? '🐉 0蓋' : `${pts}點`}</span></div>
+            <div class="sev-rev-cards">${cov.length === 0 ? '<span style="font-size:10px;color:#34d399;font-weight:800;">完出無蓋牌！</span>' : miniCoverCards(cov)}</div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  ` : '';
+
+  const myCoverStrip = !isDone && (state.covered[0] || []).length > 0 ? `
+    <div class="sev-cover-strip">
+      <span class="sev-cover-lbl">我的蓋牌 (${coveredPoints(0)}點)</span>
+      <div class="bt-mini-row">${miniCoverCards(state.covered[0])}</div>
+    </div>
+  ` : '';
+
+  const resultOverlayHtml = isDone && !state.peekTable ? `
+    <div class="table-result-overlay">
+      <div class="table-result-card">
+        ${r.allBankrupt ? `<div class="pk-clear-banner">🏆 清桌大獲全勝！額外獎金 +$${fmt(r.clearBonus)}</div>` : ''}
+        <div style="font-size:20px;font-weight:900;color:${r.allBankrupt || r.payout > 0 ? '#fde047' : '#fb7185'};">
+          ${r.allBankrupt ? '👑 全場對手破產！' : r.perfectDragon ? '🐉 斷龍完勝 ×2！' : r.payout > 0 ? '🏆 恭喜獲勝！' : '💸 本局落敗'}
         </div>
+        <div class="pk-player-delta-bar" style="align-self:center;">
+          <span>🧑 你本局淨額</span>
+          <b class="${state.playerLastDelta >= 0 ? 'pk-delta-pos' : 'pk-delta-neg'}">${state.playerLastDelta >= 0 ? '+' : '-'}$${fmt(Math.abs(state.playerLastDelta))}</b>
+        </div>
+        <div class="sev-score-table">
+          ${r.rows.map((row) => `
+            <div class="sev-score-row ${row.pts === minPts ? 'win' : ''}">
+              <span>${row.label}${row.bankruptNow ? '<span class="seat-tag-drained">💸破產</span>' : ''}</span>
+              <span>蓋${row.cnt} · <b>${row.pts}點</b> · <b class="${row.delta >= 0 ? 'pk-delta-pos' : 'pk-delta-neg'}">${row.delta >= 0 ? '+' : '-'}$${fmt(Math.abs(row.delta))}</b></span>
+            </div>
+          `).join('')}
+        </div>
+        <div class="table-result-actions">
+          <button type="button" class="btn-dark" id="sev-peek-btn">👁️ 查看牌桌</button>
+          ${r.allBankrupt
+            ? '<button type="button" class="btn-gold" id="sev-fresh-btn">🔄 邀請新 AI</button>'
+            : `<button type="button" class="btn-gold" id="sev-again-btn">▶️ 下一局(${1 + survivingCount}人)</button>`}
+        </div>
+        <button type="button" class="btn-dark" id="sev-chg-ante" style="min-height:44px;font-size:12.5px;">⚙️ 變更人數／底注／籌碼</button>
       </div>
     </div>
+  ` : '';
+
+  containerRef.innerHTML = `
+    <div class="sev-screen ${state.tableShake ? 'table-shake' : ''}">
+      ${renderSeats(isDone)}
+      <div class="sev-board">${SUITS.map(renderLane).join('')}</div>
+      ${isDone ? revealCoversHtml : myCoverStrip}
+      <div class="sev-status ${coverMode ? 'cover' : ''}">${isDone ? '本局已結束！各家蓋牌已全部翻開展示' : state.lastAction}</div>
+      ${isDone ? `
+        <div class="table-peek-bar">
+          <button type="button" class="btn-dark" id="sev-show-res-btn">📊 顯示結算</button>
+          ${r.allBankrupt
+            ? '<button type="button" class="btn-gold" id="sev-fresh-btn2">🔄 邀請新 AI</button>'
+            : `<button type="button" class="btn-gold" id="sev-again-btn2">▶️ 下一局(${1 + survivingCount}人)</button>`}
+        </div>
+      ` : `
+        <div class="sev-hand-wrap ${coverMode ? 'cover' : ''}">
+          <div class="sev-hand-grid">
+            ${(state.hands[0] || []).map((c) => {
+              const isLeg = legalIds.has(c.id);
+              const cls = ['sev-card', c.red ? 'red' : '', coverMode ? 'coverable' : (isLeg ? 'legal' : 'dim')].filter(Boolean).join(' ');
+              return `
+                <div class="${cls}" data-cid="${c.id}">
+                  <span class="sev-card-r">${RANK_LABEL[c.rank]}</span>
+                  <span class="sev-card-s">${c.sym}</span>
+                  ${coverMode ? `<span class="sev-pts-tag">${c.rank}</span>` : ''}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `}
+      ${resultOverlayHtml}
+    </div>
   `;
+
+  containerRef.querySelector('#sev-peek-btn')?.addEventListener('click', () => {
+    audio.btn();
+    state.peekTable = true;
+    render();
+  });
+  containerRef.querySelector('#sev-show-res-btn')?.addEventListener('click', () => {
+    audio.btn();
+    state.peekTable = false;
+    render();
+  });
+  containerRef.querySelector('#sev-again-btn')?.addEventListener('click', () => { audio.btn(); startHand(); });
+  containerRef.querySelector('#sev-again-btn2')?.addEventListener('click', () => { audio.btn(); startHand(); });
+  containerRef.querySelector('#sev-fresh-btn')?.addEventListener('click', () => {
+    audio.btn();
+    state.rosterOffset += Math.max(1, state.playerCount - 1);
+    startNewTable();
+  });
+  containerRef.querySelector('#sev-fresh-btn2')?.addEventListener('click', () => {
+    audio.btn();
+    state.rosterOffset += Math.max(1, state.playerCount - 1);
+    startNewTable();
+  });
+  containerRef.querySelector('#sev-chg-ante')?.addEventListener('click', () => { audio.btn(); state.phase = 'ante'; render(); });
 
   containerRef.querySelector('#sev-cfg-btn')?.addEventListener('click', () => {
     audio.btn();

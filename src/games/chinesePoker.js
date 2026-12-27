@@ -322,7 +322,7 @@ function startShowdown(asSpecial = false) {
 
 function fmtCardsInline(cards) {
   if (!cards || cards.length === 0) return '—';
-  return cards.map((c) => `<span class="${c.red ? 'r' : ''}">${c.sym}${c.rank}</span>`).join(' ');
+  return `<div class="cp-tiny-cards">${cards.map((c) => `<span class="cp-tiny-c ${c.red ? 'red' : ''}"><span>${c.rank}</span><span>${c.sym}</span></span>`).join('')}</div>`;
 }
 
 function renderSeats(showDeltas = false) {
@@ -426,9 +426,9 @@ function render() {
             </div>
             ${myArr.special ? `<div style="font-size:12px;color:#fde047;font-weight:800;">特殊報到！直接通吃對手 +${myArr.special.waters} 水/家</div>` : `
               <div class="cp-show-lanes">
-                <div class="cp-show-lane ${step >= 1 ? 'revealed' : ''}">頭墩 ${step >= 1 ? myArr.ef.label : '🂠'}<div class="cp-show-cards-txt">${step >= 1 ? fmtCardsInline(myArr.front) : '? ? ?'}</div></div>
-                <div class="cp-show-lane ${step >= 2 ? 'revealed' : ''}">中墩 ${step >= 2 ? myArr.em.label : '🂠'}<div class="cp-show-cards-txt">${step >= 2 ? fmtCardsInline(myArr.mid) : '? ? ? ? ?'}</div></div>
-                <div class="cp-show-lane ${step >= 3 ? 'revealed' : ''}">尾墩 ${step >= 3 ? myArr.eb.label : '🂠'}<div class="cp-show-cards-txt">${step >= 3 ? fmtCardsInline(myArr.back) : '? ? ? ? ?'}</div></div>
+                <div class="cp-show-lane ${step === 1 ? 'comparing' : ''} ${step >= 1 ? 'revealed' : ''}">頭墩 ${step >= 1 ? myArr.ef.label : '🂠'}<div class="cp-show-cards-txt">${step >= 1 ? fmtCardsInline(myArr.front) : '? ? ?'}</div></div>
+                <div class="cp-show-lane ${step === 2 ? 'comparing' : ''} ${step >= 2 ? 'revealed' : ''}">中墩 ${step >= 2 ? myArr.em.label : '🂠'}<div class="cp-show-cards-txt">${step >= 2 ? fmtCardsInline(myArr.mid) : '? ? ? ? ?'}</div></div>
+                <div class="cp-show-lane ${step === 3 ? 'comparing' : ''} ${step >= 3 ? 'revealed' : ''}">尾墩 ${step >= 3 ? myArr.eb.label : '🂠'}<div class="cp-show-cards-txt">${step >= 3 ? fmtCardsInline(myArr.back) : '? ? ? ? ?'}</div></div>
               </div>
             `}
           </div>
@@ -447,9 +447,9 @@ function render() {
                   ${step >= 3 ? `<b class="${score.net >= 0 ? 'cp-water-pos' : 'cp-water-neg'}">${score.net >= 0 ? '+' : ''}${score.net}水</b>` : '<span>…</span>'}
                 </div>
                 <div class="cp-show-lanes">
-                  <div class="cp-show-lane ${step >= 1 ? 'revealed' : ''}">頭墩 ${step >= 1 ? `${ai.ef.label} (${score.lanes[0] >= 0 ? '+' : ''}${score.lanes[0]})` : '🂠'}<div class="cp-show-cards-txt">${step >= 1 ? fmtCardsInline(ai.front) : '? ? ?'}</div></div>
-                  <div class="cp-show-lane ${step >= 2 ? 'revealed' : ''}">中墩 ${step >= 2 ? `${ai.em.label} (${score.lanes[1] >= 0 ? '+' : ''}${score.lanes[1]})` : '🂠'}<div class="cp-show-cards-txt">${step >= 2 ? fmtCardsInline(ai.mid) : '? ? ? ? ?'}</div></div>
-                  <div class="cp-show-lane ${step >= 3 ? 'revealed' : ''}">尾墩 ${step >= 3 ? `${ai.eb.label} (${score.lanes[2] >= 0 ? '+' : ''}${score.lanes[2]})` : '🂠'}<div class="cp-show-cards-txt">${step >= 3 ? fmtCardsInline(ai.back) : '? ? ? ? ?'}</div></div>
+                  <div class="cp-show-lane ${step === 1 ? 'comparing' : ''} ${step >= 1 ? 'revealed' : ''}">頭 ${step >= 1 ? `${ai.ef.label} <span class="${score.lanes[0] >= 0 ? 'cp-lane-res-win' : 'cp-lane-res-lose'}">${score.lanes[0] >= 0 ? '+' : ''}${score.lanes[0]}</span>` : '🂠'}<div class="cp-show-cards-txt">${step >= 1 ? fmtCardsInline(ai.front) : '? ? ?'}</div></div>
+                  <div class="cp-show-lane ${step === 2 ? 'comparing' : ''} ${step >= 2 ? 'revealed' : ''}">中 ${step >= 2 ? `${ai.em.label} <span class="${score.lanes[1] >= 0 ? 'cp-lane-res-win' : 'cp-lane-res-lose'}">${score.lanes[1] >= 0 ? '+' : ''}${score.lanes[1]}</span>` : '🂠'}<div class="cp-show-cards-txt">${step >= 2 ? fmtCardsInline(ai.mid) : '? ? ? ? ?'}</div></div>
+                  <div class="cp-show-lane ${step === 3 ? 'comparing' : ''} ${step >= 3 ? 'revealed' : ''}">尾 ${step >= 3 ? `${ai.eb.label} <span class="${score.lanes[2] >= 0 ? 'cp-lane-res-win' : 'cp-lane-res-lose'}">${score.lanes[2] >= 0 ? '+' : ''}${score.lanes[2]}</span>` : '🂠'}<div class="cp-show-cards-txt">${step >= 3 ? fmtCardsInline(ai.back) : '? ? ? ? ?'}</div></div>
                 </div>
               </div>
             `;

@@ -42,6 +42,11 @@ let state = {
   passCount: 0,
   mustIncludeId: null,
   passedSeats: new Set(),
+  seatRoundPlays: [], // per active seat: null | { type: 'play', combo } | { type: 'pass' }
+  discardPile: [],    // previous tricks: [{ who, label, cards }]
+  playHistory: [],    // chronological plays: [{ who, action, label, cards }]
+  showHistory: false,
+  peekTable: false,
   hintIdx: 0,
   playerLastDelta: 0,
   tableShake: false,
@@ -121,6 +126,11 @@ function startHand() {
   state.passCount = 0;
   state.mustIncludeId = minCard.id;
   state.passedSeats = new Set();
+  state.seatRoundPlays = Array(n).fill(null);
+  state.discardPile = [];
+  state.playHistory = [];
+  state.showHistory = false;
+  state.peekTable = false;
   state.hintIdx = 0;
   state.result = null;
   audio.cardDeal();
@@ -141,6 +151,8 @@ function executePlay(seat, combo) {
   state.hands[seat] = hand.filter((c) => !ids.has(c.id));
   state.lastPlay = combo;
   state.lastOwner = seat;
+  state.seatRoundPlays[seat] = { type: 'play', combo };
+  state.playHistory.push({ who: whoLabel(seat), action: 'play', label: combo.label, cards: combo.cards });
   state.passCount = 0;
   state.passedSeats.clear();
   state.mustIncludeId = null;
@@ -160,6 +172,8 @@ function executePlay(seat, combo) {
 
 function executePass(seat) {
   state.passedSeats.add(seat);
+  state.seatRoundPlays[seat] = { type: 'pass' };
+  state.playHistory.push({ who: whoLabel(seat), action: 'pass', label: 'PASS', cards: [] });
   state.passCount += 1;
   state.selectedIds.clear();
   state.hintIdx = 0;
@@ -167,7 +181,15 @@ function executePass(seat) {
   state.statusMsg = `${whoLabel(seat)} PASS`;
 
   if (state.passCount >= state.activeCount - 1) {
+    if (state.lastPlay) {
+      state.discardPile.push({
+        who: whoLabel(state.lastOwner),
+        label: state.lastPlay.label,
+        cards: state.lastPlay.cards
+      });
+    }
     state.lastPlay = null;
+    state.seatRoundPlays = Array(state.activeCount).fill(null);
     state.passCount = 0;
     state.passedSeats.clear();
     state.turn = state.lastOwner >= 0 ? state.lastOwner : ((seat + 1) % state.activeCount);
@@ -388,7 +410,36 @@ function renderSeats(showDeltas = false) {
         `;
       }).join('')}
       </div>
+      <button type="button" class="ai-strip-cfg-btn" id="bt-hist-btn" aria-label="出牌紀錄">📜</button>
       <button type="button" class="ai-strip-cfg-btn" id="bt-cfg-btn" aria-label="換桌設定">⚙️</button>
+    </div>
+  `;
+}
+
+function miniCardsHtml(cards, extraCls = '') {
+  if (!cards || cards.length === 0) return '';
+  return `<div class="bt-mini-row">${cards.map((c) => `<span class="bt-mini-c ${c.red ? 'red' : ''} ${extraCls}">${c.rank}<small style="font-size:8px;">${c.sym}</small></span>`).join('')}</div>`;
+}
+
+function renderBtHistoryModal() {
+  if (!state.showHistory) return '';
+  const list = state.playHistory.slice().reverse();
+  return `
+    <div class="table-result-overlay" id="bt-hist-bg">
+      <div class="table-result-card">
+        <div class="m25-m-title" style="font-size:17px;font-weight:900;color:#fef08a;">📜 本局記牌／出牌紀錄（共 ${state.playHistory.length} 手）</div>
+        <div class="bt-hist-list">
+          ${list.length === 0 ? '<div style="text-align:center;color:#94a3b8;font-size:12px;padding:12px;">尚未有出牌紀錄</div>' : list.map((h) => `
+            <div class="bt-hist-row">
+              <span><b>${h.who}</b></span>
+              ${h.action === 'pass'
+                ? '<span class="bt-pass-pill">PASS</span>'
+                : `<span style="display:flex;align-items:center;gap:4px;">${miniCardsHtml(h.cards)}<small style="color:#fde68a;">${h.label}</small></span>`}
+            </div>
+          `).join('')}
+        </div>
+        <button type="button" class="btn-gold" id="bt-hist-close" style="min-height:44px;">關閉紀錄</button>
+      </div>
     </div>
   `;
 }
@@ -444,78 +495,117 @@ function render() {
     return;
   }
 
-  if (state.phase === 'done' && state.result) {
-    const r = state.result;
-    const survivingCount = state.tableAis.filter((a) => !a.bankrupt).length;
-    containerRef.innerHTML = `
-      <div class="bt-screen ${state.tableShake ? 'table-shake' : ''}">
-        ${renderSeats(true)}
-        <div class="sev-result-panel">
-          <div class="sev-hero-card">
-            ${r.allBankrupt ? `<div class="pk-clear-banner">🏆 清桌大獲全勝！額外獎金 +$${fmt(r.clearBonus)}</div>` : ''}
-            <div style="font-size:21px;font-weight:900;color:${r.allBankrupt || r.winner === 0 ? '#fde047' : '#fb7185'};">
-              ${r.allBankrupt ? '👑 全場對手破產！' : r.winner === 0 ? '✌️ 大老二稱王！' : `💸 ${r.winnerLabel} 獲勝`}
-            </div>
-            <div class="pk-player-delta-bar">
-              <span>🧑 你本局淨額</span>
-              <b class="${state.playerLastDelta >= 0 ? 'pk-delta-pos' : 'pk-delta-neg'}">${state.playerLastDelta >= 0 ? '+' : '-'}$${fmt(Math.abs(state.playerLastDelta))}</b>
-            </div>
-            <div class="sev-score-table">
-              ${r.rows.map((row) => `
-                <div class="sev-score-row ${row.seat === r.winner ? 'win' : ''}">
-                  <span>${row.label}${row.bankruptNow ? '<span class="seat-tag-drained">💸破產</span>' : (row.drained ? '<span class="seat-tag-drained">已榨乾</span>' : '')}</span>
-                  <span>${row.seat === r.winner ? '🏆完出' : `剩${row.rem}${row.isDouble ? '(×2)' : ''}`} · <b class="${row.delta >= 0 ? 'pk-delta-pos' : 'pk-delta-neg'}">${row.delta >= 0 ? '+' : '-'}$${fmt(Math.abs(row.delta))}</b></span>
-                </div>
-              `).join('')}
-            </div>
-            ${r.allBankrupt ? `
-              <button type="button" class="btn-gold sev-cta-btn" id="bt-fresh-btn">🔄 邀請新一批 AI 重新開桌</button>
-            ` : `
-              <button type="button" class="btn-gold sev-cta-btn" id="bt-again-btn">🔁 下一局（剩餘 ${1 + survivingCount} 人・$${fmt(state.ante)}）</button>
-            `}
-            <button type="button" class="btn-dark sev-cta-btn" id="bt-chg-btn" style="min-height:44px;font-size:13px;">⚙️ 變更人數／底注／籌碼</button>
-          </div>
-        </div>
-      </div>
-    `;
-    containerRef.querySelector('#bt-again-btn')?.addEventListener('click', () => { audio.btn(); startHand(); });
-    containerRef.querySelector('#bt-fresh-btn')?.addEventListener('click', () => {
-      audio.btn();
-      state.rosterOffset += Math.max(1, state.playerCount - 1);
-      startNewTable();
-    });
-    containerRef.querySelector('#bt-chg-btn')?.addEventListener('click', () => { audio.btn(); state.phase = 'setup'; render(); });
-    return;
-  }
-
-  const isMyTurn = state.turn === 0;
-  const selEval = isMyTurn ? getSelectedEval() : { ok: false, reason: '等待對手出牌…' };
+  const isDone = state.phase === 'done' && Boolean(state.result);
+  const isMyTurn = state.phase === 'play' && state.turn === 0;
+  const selEval = isMyTurn ? getSelectedEval() : { ok: false, reason: isDone ? '本局已結束，可查看桌面剩餘牌' : '等待對手出牌…' };
   const canPass = isMyTurn && Boolean(state.lastPlay) && !state.mustIncludeId;
   const warnMsg = isMyTurn && state.selectedIds.size > 0 && !selEval.ok;
+  const survivingCount = state.tableAis.filter((a) => !a.bankrupt).length;
+  const aiSeatIndices = [];
+  for (let s = 1; s < state.activeCount; s += 1) aiSeatIndices.push(s);
+
+  const aiZonesHtml = `
+    <div class="bt-ai-zones" style="grid-template-columns:repeat(${Math.max(1, aiSeatIndices.length)}, minmax(0, 1fr));">
+      ${aiSeatIndices.map((seat) => {
+        const ai = aiAtSeat(seat);
+        const rp = state.seatRoundPlays[seat];
+        const isLead = state.lastPlay && state.lastOwner === seat;
+        const body = isDone
+          ? (state.hands[seat]?.length ? miniCardsHtml(state.hands[seat].slice(0, 7), 'rem') : '<span style="font-size:10px;color:#fde047;font-weight:900;">🏆 完出</span>')
+          : rp
+            ? (rp.type === 'pass' ? '<span class="bt-pass-pill">PASS</span>' : miniCardsHtml(rp.combo.cards))
+            : '<span class="bt-zone-empty">待出牌</span>';
+        return `
+          <div class="bt-zone-box ${isLead ? 'lead' : ''}">
+            <div class="bt-zone-head">${isLead ? '👑' : ''}${ai ? `${ai.icon}${ai.name}` : '對手'}${isDone && state.hands[seat]?.length > 7 ? ` +${state.hands[seat].length - 7}` : ''}</div>
+            ${body}
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+
+  const myRp = state.seatRoundPlays[0];
+  const myLead = state.lastPlay && state.lastOwner === 0;
+  const myZoneHtml = `
+    <div class="bt-my-zone ${myLead ? 'lead' : ''}">
+      <span style="font-size:10.5px;font-weight:900;color:#7dd3fc;white-space:nowrap;">${myLead ? '👑 ' : ''}我的本輪</span>
+      ${myRp
+        ? (myRp.type === 'pass' ? '<span class="bt-pass-pill">PASS</span>' : miniCardsHtml(myRp.combo.cards))
+        : '<span class="bt-zone-empty">尚未出牌</span>'}
+    </div>
+  `;
+
+  const recentPile = state.discardPile.slice(-3);
+  const discardHtml = recentPile.length > 0 ? `
+    <div class="bt-discard-stack">
+      ${recentPile.map((d, i) => `
+        <div class="bt-stack-item ${i === recentPile.length - 1 ? 'latest' : ''}">
+          ${miniCardsHtml(d.cards)}
+          <span class="bt-stack-who">${d.who}</span>
+        </div>
+      `).join('')}
+    </div>
+  ` : '';
+
+  const r = state.result;
+  const resultOverlayHtml = isDone && !state.peekTable ? `
+    <div class="table-result-overlay">
+      <div class="table-result-card">
+        ${r.allBankrupt ? `<div class="pk-clear-banner">🏆 清桌大獲全勝！額外獎金 +$${fmt(r.clearBonus)}</div>` : ''}
+        <div style="font-size:20px;font-weight:900;color:${r.allBankrupt || r.winner === 0 ? '#fde047' : '#fb7185'};">
+          ${r.allBankrupt ? '👑 全場對手破產！' : r.winner === 0 ? '✌️ 大老二稱王！' : `💸 ${r.winnerLabel} 獲勝`}
+        </div>
+        <div class="pk-player-delta-bar" style="align-self:center;">
+          <span>🧑 你本局淨額</span>
+          <b class="${state.playerLastDelta >= 0 ? 'pk-delta-pos' : 'pk-delta-neg'}">${state.playerLastDelta >= 0 ? '+' : '-'}$${fmt(Math.abs(state.playerLastDelta))}</b>
+        </div>
+        <div class="sev-score-table">
+          ${r.rows.map((row) => `
+            <div class="sev-score-row ${row.seat === r.winner ? 'win' : ''}">
+              <span>${row.label}${row.bankruptNow ? '<span class="seat-tag-drained">💸破產</span>' : (row.drained ? '<span class="seat-tag-drained">已榨乾</span>' : '')}</span>
+              <span>${row.seat === r.winner ? '🏆完出' : `剩${row.rem}${row.isDouble ? '(×2)' : ''}`} · <b class="${row.delta >= 0 ? 'pk-delta-pos' : 'pk-delta-neg'}">${row.delta >= 0 ? '+' : '-'}$${fmt(Math.abs(row.delta))}</b></span>
+            </div>
+          `).join('')}
+        </div>
+        <div class="table-result-actions">
+          <button type="button" class="btn-dark" id="bt-peek-btn">👁️ 查看牌桌</button>
+          ${r.allBankrupt
+            ? '<button type="button" class="btn-gold" id="bt-fresh-btn">🔄 邀請新 AI</button>'
+            : `<button type="button" class="btn-gold" id="bt-again-btn">▶️ 下一局(${1 + survivingCount}人)</button>`}
+        </div>
+        <button type="button" class="btn-dark" id="bt-chg-btn" style="min-height:44px;font-size:12.5px;">⚙️ 變更人數／底注／籌碼</button>
+      </div>
+    </div>
+  ` : '';
 
   containerRef.innerHTML = `
     <div class="bt-screen ${state.tableShake ? 'table-shake' : ''}">
-      ${renderSeats(false)}
-      <div class="bt-table">
+      ${renderSeats(isDone)}
+      ${aiZonesHtml}
+      <div class="bt-table" style="gap:5px;padding:6px;">
+        ${discardHtml}
         <div class="bt-last-label">${state.lastPlay ? `${whoLabel(state.lastOwner)}：${state.lastPlay.label}` : '🆓 自由出牌回合'}</div>
-        <div class="bt-played-row">
+        <div class="bt-played-row" style="min-height:56px;">
           ${state.lastPlay ? state.lastPlay.cards.map((c) => `
-            <div class="bt-play-card ${c.red ? 'red' : ''} ${state.lastPlay.monster > 0 ? 'monster' : ''}">
-              <span class="bt-card-r">${c.rank}</span>
-              <span class="bt-card-s">${c.sym}</span>
+            <div class="bt-play-card ${c.red ? 'red' : ''} ${state.lastPlay.monster > 0 ? 'monster' : ''}" style="width:42px;height:56px;">
+              <span class="bt-card-r" style="font-size:14px;">${c.rank}</span>
+              <span class="bt-card-s" style="font-size:14px;">${c.sym}</span>
             </div>
-          `).join('') : '<span style="color:rgba(255,255,255,0.45);font-size:13px;font-weight:800;">請打出任意合法牌型</span>'}
+          `).join('') : '<span style="color:rgba(255,255,255,0.45);font-size:12px;font-weight:800;">請打出任意合法牌型</span>'}
         </div>
         <div class="bt-msg ${warnMsg ? 'warn' : ''}">${warnMsg ? `⚠️ ${selEval.reason}` : state.statusMsg}</div>
       </div>
 
-      <div class="bt-hand-wrap">
+      ${myZoneHtml}
+
+      <div class="bt-hand-wrap" style="padding:6px 5px 5px;">
         <div class="bt-hand-grid">
-          ${state.hands[0].map((c) => {
+          ${(state.hands[0] || []).map((c) => {
             const sel = state.selectedIds.has(c.id);
             const must = state.mustIncludeId === c.id;
             return `
-              <div class="bt-card ${c.red ? 'red' : ''} ${sel ? 'sel' : ''} ${must ? 'must' : ''}" data-cid="${c.id}">
+              <div class="bt-card ${c.red ? 'red' : ''} ${sel ? 'sel' : ''} ${must ? 'must' : ''}" style="height:54px;" data-cid="${c.id}">
                 <span class="sev-card-r">${c.rank}</span>
                 <span class="sev-card-s">${c.sym}</span>
               </div>
@@ -524,14 +614,62 @@ function render() {
         </div>
       </div>
 
-      <div class="bt-actions">
-        <button type="button" class="btn-dark bt-act-btn" id="bt-hint" ${isMyTurn ? '' : 'disabled'}>💡 提示</button>
-        <button type="button" class="btn-dark bt-act-btn" id="bt-clear" ${isMyTurn && state.selectedIds.size > 0 ? '' : 'disabled'}>🧹 重選</button>
-        <button type="button" class="btn-crimson bt-act-btn" id="bt-pass" ${canPass ? '' : 'disabled'}>⏭️ PASS</button>
-        <button type="button" class="btn-gold bt-act-btn" id="bt-play" ${isMyTurn && selEval.ok ? '' : 'disabled'}>🔥 出牌</button>
-      </div>
+      ${isDone ? `
+        <div class="table-peek-bar">
+          <button type="button" class="btn-dark" id="bt-show-res-btn">📊 顯示結算</button>
+          ${r.allBankrupt
+            ? '<button type="button" class="btn-gold" id="bt-fresh-btn2">🔄 邀請新 AI</button>'
+            : `<button type="button" class="btn-gold" id="bt-again-btn2">▶️ 下一局(${1 + survivingCount}人)</button>`}
+        </div>
+      ` : `
+        <div class="bt-actions">
+          <button type="button" class="btn-dark bt-act-btn" id="bt-hint" ${isMyTurn ? '' : 'disabled'}>💡 提示</button>
+          <button type="button" class="btn-dark bt-act-btn" id="bt-clear" ${isMyTurn && state.selectedIds.size > 0 ? '' : 'disabled'}>🧹 重選</button>
+          <button type="button" class="btn-crimson bt-act-btn" id="bt-pass" ${canPass ? '' : 'disabled'}>⏭️ PASS</button>
+          <button type="button" class="btn-gold bt-act-btn" id="bt-play" ${isMyTurn && selEval.ok ? '' : 'disabled'}>🔥 出牌</button>
+        </div>
+      `}
+      ${resultOverlayHtml}
+      ${renderBtHistoryModal()}
     </div>
   `;
+
+  containerRef.querySelector('#bt-hist-btn')?.addEventListener('click', () => {
+    audio.btn();
+    state.showHistory = true;
+    render();
+  });
+  containerRef.querySelector('#bt-hist-close')?.addEventListener('click', () => {
+    audio.btn();
+    state.showHistory = false;
+    render();
+  });
+  containerRef.querySelector('#bt-hist-bg')?.addEventListener('click', (e) => {
+    if (e.target.id === 'bt-hist-bg') { state.showHistory = false; render(); }
+  });
+  containerRef.querySelector('#bt-peek-btn')?.addEventListener('click', () => {
+    audio.btn();
+    state.peekTable = true;
+    render();
+  });
+  containerRef.querySelector('#bt-show-res-btn')?.addEventListener('click', () => {
+    audio.btn();
+    state.peekTable = false;
+    render();
+  });
+  containerRef.querySelector('#bt-again-btn')?.addEventListener('click', () => { audio.btn(); startHand(); });
+  containerRef.querySelector('#bt-again-btn2')?.addEventListener('click', () => { audio.btn(); startHand(); });
+  containerRef.querySelector('#bt-fresh-btn')?.addEventListener('click', () => {
+    audio.btn();
+    state.rosterOffset += Math.max(1, state.playerCount - 1);
+    startNewTable();
+  });
+  containerRef.querySelector('#bt-fresh-btn2')?.addEventListener('click', () => {
+    audio.btn();
+    state.rosterOffset += Math.max(1, state.playerCount - 1);
+    startNewTable();
+  });
+  containerRef.querySelector('#bt-chg-btn')?.addEventListener('click', () => { audio.btn(); state.phase = 'setup'; render(); });
 
   containerRef.querySelector('#bt-cfg-btn')?.addEventListener('click', () => {
     audio.btn();

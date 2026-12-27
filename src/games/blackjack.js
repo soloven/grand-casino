@@ -219,11 +219,31 @@ function render() {
     metaFn: aiMeta
   });
 
+  const aiTableRowHtml = state.aiHands.length > 0 ? `
+    <div class="bj-ai-table-row" style="grid-template-columns:repeat(${state.aiHands.length}, minmax(0, 1fr));">
+      ${state.aiHands.map((entry) => {
+        const ai = state.tableAis[entry.aiIdx];
+        if (!ai) return '';
+        const val = handValue(entry.hand);
+        const cls = entry.status === 'win' || entry.status === 'bj' ? 'win' : (entry.status === 'lose' || entry.status === 'bust' ? 'lose' : '');
+        const tag = entry.status === 'bj' ? 'BJ!' : entry.status === 'win' ? `勝 ${val}` : entry.status === 'push' ? `平 ${val}` : entry.status === 'bust' ? `爆 ${val}` : entry.status === 'lose' ? `敗 ${val}` : `${val}點`;
+        return `
+          <div class="bj-ai-seat-box ${cls}">
+            <div class="bj-ai-seat-head">${ai.icon}${ai.name} · ${tag}</div>
+            <div class="bj-mini-cards">
+              ${entry.hand.map((c) => `<span class="bj-mini-card ${c.red ? 'red' : ''}">${c.rank}<small style="font-size:8px;">${c.suit}</small></span>`).join('')}
+            </div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  ` : '';
+
   containerRef.innerHTML = `
     <div class="game-screen bj-screen ${state.tableShake ? 'table-shake' : ''}">
       ${stripHtml}
       ${state.allBankrupt ? `<div class="pk-clear-banner">🏆 21 點清桌制霸！額外獎金 +$${fmt(state.clearBonus)}</div>` : ''}
-      <div class="bj-table">
+      <div class="bj-table" style="gap:6px;">
         <div class="bj-hand-zone">
           <div class="bj-zone-label">
             <span>🎩 莊家</span>
@@ -233,6 +253,8 @@ function render() {
             ${state.dealerHand.map((c, idx) => renderCard(c, state.holeHidden && idx === 1, state.flipReveal && idx === 1)).join('')}
           </div>
         </div>
+
+        ${aiTableRowHtml}
 
         <div class="bj-center-msg">${state.message}</div>
 
@@ -255,7 +277,7 @@ function render() {
         ` : (state.phase === 'bet' || state.phase === 'done') ? `
           <div class="bj-bet-summary">
             <span>目前押注：${fmt(state.bet)} 籌碼</span>
-            <span>Blackjack 賠 1.5x</span>
+            <span>${state.phase === 'done' ? '牌面保留展示中，點下一局重發' : 'Blackjack 賠 1.5x'}</span>
           </div>
           <div class="chip-rack">
             <button type="button" class="chip-btn chip-100" data-add="100">+100</button>
@@ -264,7 +286,7 @@ function render() {
             <button type="button" class="chip-btn chip-clear" id="bj-clear-btn">重置</button>
           </div>
           <div class="bj-action-row single">
-            <button type="button" class="btn-gold" id="bj-deal-btn">🃏 ${state.phase === 'done' ? '再來一局' : '發牌開始'} (${fmt(state.bet)})</button>
+            <button type="button" class="btn-gold" id="bj-deal-btn">${state.phase === 'done' ? `▶️ 下一局 (${fmt(state.bet)})` : `🃏 發牌開始 (${fmt(state.bet)})`}</button>
           </div>
         ` : `
           <div class="bj-bet-summary">
