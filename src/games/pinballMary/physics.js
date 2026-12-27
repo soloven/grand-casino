@@ -211,8 +211,8 @@ export function createPinballPhysics(canvas, callbacks = {}) {
     const padY = 3;
     const availW = Math.max(120, width - padX * 2);
     const availH = Math.max(120, height - padY * 2);
-    viewW = availW;
-    viewH = Math.min(availH, availW * 1.28);
+    viewW = Math.min(availW, availH * 1.18);
+    viewH = Math.min(availH, viewW * 1.28);
     if (viewH < availH * 0.90) {
       viewH = availH;
     }

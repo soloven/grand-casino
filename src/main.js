@@ -13,6 +13,7 @@ import './styles/pvp.css';
 import './styles/xiangqi.css';
 import './styles/twMahjong.css';
 import './styles/diceZone.css';
+import './styles/tablet.css';
 
 import { wallet } from './core/wallet.js';
 import { audio, initAudioUnlock } from './core/audio.js';

@@ -158,6 +158,7 @@ export function mount(container, opts = {}) {
       </div>
 
       <!-- 主視覺主角：2.5D 物理推幣機 Canvas（佔 45%~50% 可視高度） -->
+      <div class="cp-board-stage">
       <div class="cp-board-wrap" id="cp-board-wrap">
         <canvas class="cp-board-canvas" id="cp-board-canvas"></canvas>
 
@@ -236,6 +237,7 @@ export function mount(container, opts = {}) {
             <div>🔮 <b>任務球 / 🌈 巨球</b>：觸發 JP 大轉盤與翻倍豪賭</div>
           </div>
         </div>
+      </div>
       </div>
 
       <!-- 底部精簡大拇指操作區 -->

@@ -227,9 +227,20 @@
 }
 
 /* ========== 主視覺主角：2.5D 物理推幣盤面 (45%~50% 可視高度) ========== */
+.cp-board-stage {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
 .cp-board-wrap {
   position: relative;
   flex: 1;
+  height: 100%;
   min-height: 0;
   width: 100%;
   max-width: 440px;

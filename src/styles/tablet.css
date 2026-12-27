@@ -1,0 +1,799 @@
+/* ========== 平板裝置滿版自適應排版與大字體優化（>= 600px） ========== */
+/* 手機直式（< 600px）完全不受影響 */
+
+@media (min-width: 600px) {
+  html {
+    font-size: clamp(16px, 1.8vw, 18px);
+  }
+
+  /* 1. 滿版無黑邊外殼與安全區 */
+  #app {
+    padding: 0;
+    align-items: stretch;
+    justify-content: stretch;
+  }
+
+  #app-shell {
+    width: 100vw;
+    max-width: 100%;
+    height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+    border: none;
+    box-shadow: none;
+  }
+
+  body.immersive-mode #app-shell {
+    width: 100vw;
+    max-width: 100%;
+  }
+
+  /* 解除各彈窗與遮罩的 480px 窄寬限制 */
+  .burst-modal-backdrop,
+  .burst-wheel-overlay,
+  .online-modal-backdrop,
+  .table-result-overlay {
+    max-width: 100%;
+  }
+
+  .modal-card,
+  .burst-modal-card,
+  .online-modal-card,
+  .table-result-card {
+    max-width: 520px;
+    padding: 22px;
+  }
+
+  .modal-title,
+  .burst-modal-title,
+  .online-modal-title {
+    font-size: clamp(20px, 2.5vw, 24px);
+  }
+
+  .modal-actions button,
+  .burst-modal-actions button {
+    min-height: 50px;
+    font-size: 16px;
+  }
+
+  .online-input {
+    font-size: 17px;
+    min-height: 48px;
+  }
+
+  .online-label,
+  .online-status-line,
+  .prof-sub,
+  .burst-modal-sub {
+    font-size: 14.5px;
+  }
+
+  .burst-slider-head {
+    font-size: 15px;
+  }
+
+  .burst-slider-head b {
+    font-size: 16.5px;
+  }
+
+  .burst-preset-btn strong {
+    font-size: 14.5px;
+  }
+
+  .burst-preset-btn small {
+    font-size: 12px;
+  }
+
+  .lb-row {
+    font-size: 15.5px;
+    padding: 9px 12px;
+  }
+
+  .lb-my-rank {
+    font-size: 15px;
+  }
+
+  /* 2. 頂部錢包列與狀態列 */
+  .top-bar {
+    max-height: 98px;
+    padding: max(8px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 8px max(14px, env(safe-area-inset-left));
+    gap: 10px;
+  }
+
+  .top-left {
+    gap: 10px;
+  }
+
+  .balance-pill {
+    min-height: 52px;
+    padding: 4px 16px;
+    gap: 2px;
+  }
+
+  .balance-coin {
+    font-size: 20px;
+  }
+
+  .balance-value {
+    font-size: clamp(18px, 2.4vw, 23px);
+  }
+
+  .bal-vip-sub {
+    font-size: clamp(12px, 1.45vw, 14px);
+  }
+
+  .top-profile-pill {
+    min-height: 52px;
+    max-width: 260px;
+    padding: 0 14px;
+    gap: 7px;
+    font-size: clamp(15px, 1.9vw, 18px);
+  }
+
+  .top-prof-av {
+    font-size: 20px;
+  }
+
+  .top-prof-edit {
+    font-size: 15px;
+  }
+
+  .top-bar.has-relief .top-prof-name {
+    display: inline;
+  }
+
+  .top-actions {
+    gap: 8px;
+  }
+
+  .relief-btn {
+    min-height: 48px;
+    padding: 0 14px;
+    font-size: 15px;
+  }
+
+  .speed-btn {
+    min-height: 48px;
+    min-width: 82px;
+    padding: 0 12px;
+    font-size: clamp(14px, 1.7vw, 16px);
+  }
+
+  .icon-btn {
+    min-width: 48px;
+    min-height: 48px;
+    font-size: 23px;
+  }
+
+  .immersive-float-bar {
+    max-height: 68px;
+    padding-left: max(14px, env(safe-area-inset-left));
+    padding-right: max(14px, env(safe-area-inset-right));
+  }
+
+  .imm-balance-pill {
+    font-size: 17px;
+    padding: 7px 16px;
+  }
+
+  .imm-exit-btn {
+    font-size: 15px;
+    padding: 0 16px;
+  }
+
+  /* 3. 全服在線人數・跑馬燈・彩金條 */
+  .global-live-bar {
+    height: clamp(36px, 4.2vh, 44px);
+    padding: 0 max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left));
+    gap: 12px;
+    font-size: clamp(14px, 1.7vw, 16px);
+  }
+
+  .glb-online {
+    padding: 3px 12px;
+    font-size: clamp(13px, 1.55vw, 15px);
+  }
+
+  .glb-marquee-text {
+    font-size: clamp(14.5px, 1.75vw, 16.5px);
+  }
+
+  .glb-jp {
+    padding: 3px 12px;
+    font-size: clamp(13.5px, 1.6vw, 16px);
+  }
+
+  #toast-layer {
+    top: 112px;
+  }
+
+  .toast {
+    font-size: 16px;
+    padding: 9px 18px;
+  }
+
+  #pachinko-fever-bar {
+    max-width: 680px;
+    padding: 7px 18px;
+  }
+
+  .pk-fever-label {
+    font-size: 16px;
+  }
+
+  /* 4. 底部 4 大導覽列與快速切換抽屜 */
+  .bottom-nav {
+    max-height: 108px;
+    padding: 7px max(16px, env(safe-area-inset-right)) max(9px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    gap: 10px;
+  }
+
+  .nav-btn {
+    min-height: 58px;
+    gap: 4px;
+    font-size: clamp(15px, 1.8vw, 17px);
+    font-weight: 800;
+    border-radius: 14px;
+  }
+
+  .nav-btn .nav-icon {
+    font-size: clamp(24px, 2.9vw, 28px);
+  }
+
+  .casino-drawer {
+    left: 16px;
+    right: 16px;
+    bottom: calc(82px + env(safe-area-inset-bottom));
+    padding: 14px 16px 16px;
+  }
+
+  .casino-drawer-head {
+    font-size: 18px;
+  }
+
+  .casino-drawer-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+
+  .drawer-game-btn {
+    min-height: 52px;
+    font-size: 16px;
+  }
+
+  /* 5. 大廳（Lobby） */
+  .lobby-wrap {
+    padding: 16px 20px;
+    gap: 16px;
+  }
+
+  .lobby-hero {
+    padding: 20px 22px;
+  }
+
+  .lobby-profile-pill {
+    max-width: 360px;
+    min-height: 50px;
+    padding: 0 16px;
+    font-size: 17px;
+  }
+
+  .lobby-presence-pill {
+    padding: 6px 14px;
+    font-size: 15px;
+  }
+
+  .lobby-jackpot-banner {
+    padding: 12px 18px;
+    font-size: 17px;
+  }
+
+  .lobby-jackpot-banner b {
+    font-size: clamp(22px, 2.8vw, 28px);
+  }
+
+  .lobby-pvp-cta,
+  .lobby-xq-cta,
+  .lobby-dice-cta {
+    min-height: 54px;
+    font-size: clamp(16px, 2vw, 18px);
+  }
+
+  .lobby-brand h1 {
+    font-size: clamp(22px, 2.8vw, 26px);
+  }
+
+  .lobby-brand-sub {
+    font-size: 15px;
+  }
+
+  .stat-label {
+    font-size: 14px;
+  }
+
+  .stat-val {
+    font-size: clamp(18px, 2.3vw, 22px);
+  }
+
+  .vip-progress-meta {
+    font-size: 14px;
+  }
+
+  .lobby-relief-banner {
+    font-size: 16px;
+    padding: 12px 16px;
+  }
+
+  .lobby-section-title {
+    font-size: clamp(18px, 2.2vw, 21px);
+  }
+
+  .game-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+  }
+
+  .game-card {
+    min-height: 152px;
+    padding: 16px;
+  }
+
+  .game-card-tag {
+    font-size: 13px;
+    padding: 3px 10px;
+  }
+
+  .game-card-icon {
+    font-size: 40px;
+  }
+
+  .game-card-title {
+    font-size: clamp(18px, 2.2vw, 20px);
+  }
+
+  .game-card-desc {
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  /* 6. 二人快速麻將（games.css .mj-*） */
+  .mj-screen {
+    padding: 10px 14px;
+    gap: 10px;
+  }
+
+  .mj-zone-meta {
+    font-size: 15px;
+  }
+
+  .mj-ai-wallet-pill {
+    font-size: 14px;
+    padding: 3px 10px;
+  }
+
+  .mj-status {
+    font-size: 16px;
+    padding: 6px 14px;
+  }
+
+  .mj-tenpai-hint {
+    font-size: 15px;
+    padding: 6px 12px;
+  }
+
+  .mj-tile.sm {
+    width: 36px;
+    height: 48px;
+    font-size: 18px;
+  }
+
+  .mj-tile.back {
+    width: 28px;
+    height: 38px;
+  }
+
+  .mj-hand-btn {
+    width: clamp(60px, 8.2vw, 76px);
+    height: clamp(74px, 9.2vh, 92px);
+    font-size: clamp(24px, 3vw, 29px);
+    border-radius: 10px;
+  }
+
+  .mj-hand-btn .mj-sub {
+    font-size: clamp(15px, 1.9vw, 18px);
+  }
+
+  .mj-action-bar button {
+    min-height: 50px;
+    padding: 0 20px;
+    font-size: 17px;
+  }
+
+  /* 7. Canvas 機台滿版自適應與大字體 */
+  /* 推幣機 */
+  .cp-root {
+    max-width: 100%;
+    padding: 8px 16px 10px;
+    gap: 7px;
+  }
+
+  .cp-hud-bar {
+    height: 44px;
+    padding: 0 14px;
+  }
+
+  .cp-hud-left {
+    font-size: 15.5px;
+    gap: 8px;
+  }
+
+  .cp-pill-trigger {
+    height: 34px;
+    padding: 0 12px;
+    font-size: 13.5px;
+  }
+
+  .cp-icon-trigger {
+    width: 38px;
+    height: 34px;
+    font-size: 16px;
+  }
+
+  .cp-sub-bar {
+    height: 38px;
+    padding: 0 12px;
+  }
+
+  .cp-sub-text,
+  .cp-orb-mini-label {
+    font-size: 14.5px;
+  }
+
+  .cp-board-stage {
+    container-type: size;
+  }
+
+  .cp-board-wrap,
+  body.immersive-mode .cp-board-wrap {
+    flex: 0 0 auto;
+    margin: 0;
+    width: min(100cqw, calc(100cqh * 360 / 380));
+    height: min(100cqh, calc(100cqw * 380 / 360));
+    max-width: 100%;
+    max-height: 100%;
+    aspect-ratio: auto;
+  }
+
+  .cp-mult-bar {
+    height: 38px;
+  }
+
+  .cp-mult-pill {
+    font-size: 14.5px;
+  }
+
+  .cp-fire-btn {
+    min-height: 54px;
+    font-size: 18px;
+  }
+
+  .cp-nudge-btn {
+    min-height: 54px;
+    font-size: 22px;
+  }
+
+  /* 柏青哥 */
+  .pko-machine {
+    padding: 6px 14px 8px;
+    gap: 6px;
+  }
+
+  .pko-ball-pill {
+    font-size: 15.5px;
+    padding: 4px 12px;
+  }
+
+  .pko-mini-btn {
+    font-size: 14px;
+    padding: 0 12px;
+  }
+
+  .pko-yakumono {
+    height: 44px;
+  }
+
+  .pko-yk-core {
+    font-size: 16px;
+  }
+
+  .pko-yk-half {
+    font-size: 26px;
+  }
+
+  .pko-digit {
+    width: 58px;
+    height: 72px;
+    font-size: 48px;
+  }
+
+  .pko-hold-orb {
+    width: 20px;
+    height: 20px;
+  }
+
+  .pko-live-pill,
+  .pko-zone-pill,
+  .pko-warn-banner,
+  .pko-right-hint {
+    font-size: 13px;
+    padding: 3px 10px;
+  }
+
+  .pko-console {
+    padding: 8px 12px;
+    gap: 7px;
+  }
+
+  .pko-console-top button {
+    min-height: 48px;
+    font-size: 15px;
+  }
+
+  .pko-push-btn {
+    width: 76px;
+    height: 76px;
+    min-width: 76px;
+    min-height: 76px;
+    font-size: 17px;
+  }
+
+  .pko-fire-pad {
+    min-height: 50px;
+    font-size: 16px;
+  }
+
+  .pko-slider-row {
+    font-size: 14px;
+  }
+
+  .pko-select-hero h2 {
+    font-size: 24px;
+  }
+
+  .pko-select-hero p,
+  .pko-sec-label,
+  .pko-ic-row {
+    font-size: 15px;
+  }
+
+  .pko-choice-card strong {
+    font-size: 17px;
+  }
+
+  .pko-choice-card small,
+  .pko-tag {
+    font-size: 13px;
+  }
+
+  /* 台灣彈珠台 */
+  .pbm-shell {
+    padding: 6px 12px 8px;
+    gap: 6px;
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+  }
+
+  .pbm-showcase {
+    height: clamp(86px, 12.5%, 108px);
+    padding: 4px 10px;
+  }
+
+  .pbm-cabinet-title {
+    font-size: 14px;
+  }
+
+  .pbm-collection-badge {
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .pbm-gift-icon {
+    font-size: 20px;
+  }
+
+  .pbm-gift-name {
+    font-size: 13px;
+  }
+
+  .pbm-gift-prize {
+    font-size: 12.5px;
+  }
+
+  .pbm-gift-lamp {
+    width: 26px;
+    height: 18px;
+    font-size: 12px;
+  }
+
+  .pbm-mary-board {
+    height: clamp(180px, 24%, 224px);
+  }
+
+  .pbm-fruit-node {
+    width: 38px;
+    height: 38px;
+  }
+
+  .pbm-fruit-node .fi {
+    font-size: 16px;
+  }
+
+  .pbm-fruit-node .fl {
+    font-size: 9px;
+  }
+
+  .pbm-bulb-label,
+  .pbm-meter-txt,
+  .pbm-led-tag {
+    font-size: 11.5px;
+  }
+
+  .pbm-status-banner {
+    font-size: 13px;
+  }
+
+  .pbm-led-val {
+    font-size: 19px;
+  }
+
+  .pbm-pad {
+    font-size: 15px;
+  }
+
+  .pbm-pad small {
+    font-size: 12px;
+  }
+
+  /* 2.5D 台灣環島大富翁 */
+  .m25-btn-back,
+  .m25-wallet-pill {
+    font-size: 15.5px;
+    padding: 0 16px;
+    min-height: 48px;
+  }
+
+  .m25-tool-btn {
+    min-width: 48px;
+    min-height: 48px;
+    font-size: 21px;
+  }
+
+  .m25-pchip {
+    font-size: 14px;
+    padding: 6px 12px;
+  }
+
+  /* 8. 其他遊戲平板寬版與大字體微調 */
+  .mary-gamble-bar,
+  .mary-keypad,
+  .mary-actions {
+    max-width: 640px;
+  }
+
+  .mary-gamble-bar button,
+  .mary-actions button {
+    min-height: 52px;
+    font-size: 15.5px;
+  }
+
+  .mary-bet-icon {
+    font-size: 24px;
+  }
+
+  .mary-bet-meta,
+  .mary-bet-val {
+    font-size: 13px;
+  }
+
+  .lcd-docked {
+    width: min(100%, 480px);
+  }
+
+  .bj-zone-label,
+  .bj-bet-summary {
+    font-size: 16px;
+  }
+
+  .bj-center-msg {
+    font-size: 17px;
+  }
+
+  .bj-action-row button,
+  .chip-btn {
+    min-height: 54px;
+    font-size: 16px;
+  }
+
+  .mono-bottom-controls,
+  .mono-log-card {
+    max-width: 640px;
+  }
+
+  .mono-bottom-controls button {
+    min-height: 54px;
+    font-size: 16px;
+  }
+
+  .mono-log-card {
+    font-size: 15.5px;
+  }
+
+  .tower-map-canvas {
+    max-width: 540px;
+  }
+
+  .tower-map-title {
+    font-size: 22px;
+  }
+
+  .tower-map-sub,
+  .adv-stage-bar {
+    font-size: 15px;
+  }
+
+  .xq-hub-title,
+  .dz-hub-title {
+    font-size: 24px;
+  }
+
+  .xq-hub-sub,
+  .xq-ante-lbl,
+  .xq-ante-btn {
+    font-size: 14.5px;
+  }
+
+  .pvp-title {
+    font-size: 22px;
+  }
+
+  .stk-title {
+    font-size: 18px;
+  }
+}
+
+@media (min-width: 768px) {
+  .top-profile-pill {
+    max-width: 340px;
+  }
+
+  .balance-value {
+    font-size: 23px;
+  }
+
+  .nav-btn {
+    font-size: 17px;
+    min-height: 60px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .game-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .casino-drawer-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+/* 平板橫式高度保護（1024×768 / 1180×820） */
+@media (min-width: 600px) and (max-height: 820px) {
+  .pbm-showcase {
+    height: 74px;
+  }
+
+  .pbm-mary-board {
+    height: 152px;
+  }
+}

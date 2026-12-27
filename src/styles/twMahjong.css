@@ -266,6 +266,29 @@
   display: none;
 }
 
+.twm-side-melds .twm-melds-row {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  gap: 3px;
+}
+
+.twm-side-melds .twm-meld-grp {
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1px;
+  padding: 1px;
+}
+
+.twm-side-melds .twm-tile-sm.xs {
+  min-width: 14px;
+  height: 21px;
+  font-size: 7.5px;
+  padding: 0 1px;
+}
+
 /* 中央牌河＋羅盤區 */
 .twm-center-hub {
   display: flex;
@@ -707,4 +730,400 @@
   grid-template-columns: 1fr 1fr;
   gap: 8px;
   width: 100%;
+}
+
+/* ========== 平板滿版自適應優化（>= 600px） ========== */
+@media (min-width: 600px) {
+  .twm-table {
+    padding: 8px 10px 10px;
+    gap: 7px;
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+  }
+
+  .twm-topbar {
+    min-height: 44px;
+    padding: 5px 12px;
+    gap: 8px;
+    border-radius: 12px;
+  }
+
+  .twm-wind-pill {
+    font-size: clamp(15px, 1.9vw, 18px);
+    padding: 4px 12px;
+  }
+
+  .twm-stake-txt {
+    font-size: clamp(14px, 1.8vw, 17px);
+  }
+
+  .twm-streak-pill {
+    font-size: 13.5px;
+    padding: 3px 10px;
+  }
+
+  .twm-tenpai-btn {
+    min-height: 44px;
+    padding: 0 14px;
+    font-size: 15px;
+  }
+
+  .twm-exit-btn {
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 17px;
+  }
+
+  /* 上方對家 */
+  .twm-opp-top {
+    padding: 6px 14px;
+    gap: 10px;
+    border-radius: 12px;
+  }
+
+  .twm-av {
+    font-size: clamp(24px, 3vw, 30px);
+  }
+
+  .twm-name {
+    font-size: clamp(15px, 1.9vw, 18px);
+    max-width: 240px;
+  }
+
+  .twm-wind-tag,
+  .twm-dealer-tag,
+  .twm-ai-tag {
+    font-size: clamp(12px, 1.5vw, 14px);
+    padding: 2px 7px;
+    border-radius: 6px;
+  }
+
+  .twm-cnt-sub {
+    font-size: clamp(13.5px, 1.65vw, 16px);
+  }
+
+  .twm-opp-top .twm-tile-sm.xs {
+    min-width: 30px;
+    height: 38px;
+    font-size: 14px;
+    padding: 0 3px;
+  }
+
+  /* 中央三欄：加寬左右對手欄防截斷與防切明牌 */
+  .twm-mid-grid {
+    grid-template-columns: clamp(120px, 16.5vw, 172px) minmax(0, 1fr) clamp(120px, 16.5vw, 172px);
+    gap: 8px;
+  }
+
+  .twm-opp-side {
+    padding: 8px 6px;
+    gap: 5px;
+    border-radius: 12px;
+  }
+
+  .twm-side-name {
+    font-size: clamp(14px, 1.8vw, 17px);
+    max-width: 100%;
+    white-space: normal;
+    word-break: keep-all;
+    line-height: 1.2;
+  }
+
+  .twm-side-badges {
+    gap: 4px;
+  }
+
+  .twm-side-melds {
+    gap: 5px;
+    margin-top: 2px;
+  }
+
+  .twm-side-melds .twm-melds-row {
+    gap: 5px;
+  }
+
+  .twm-side-melds .twm-meld-grp {
+    gap: 2px;
+    padding: 3px;
+    border-radius: 6px;
+  }
+
+  .twm-side-melds .twm-tile-sm.xs {
+    min-width: 30px;
+    height: 36px;
+    font-size: 13.5px;
+    padding: 0 2px;
+    border-radius: 5px;
+    box-shadow: 0 2px 0 #0b5139;
+  }
+
+  /* 中央牌河區：善用綠桌空間放大牌面 */
+  .twm-center-hub {
+    padding: 8px 10px;
+    gap: 6px;
+    border-radius: 14px;
+  }
+
+  .twm-compass-bar {
+    padding: 5px 12px;
+    font-size: clamp(15px, 1.9vw, 18px);
+    border-radius: 9px;
+  }
+
+  .twm-timer-wrap {
+    height: 8px;
+  }
+
+  .twm-status-line {
+    font-size: clamp(14.5px, 1.8vw, 17.5px);
+    padding: 2px 6px;
+  }
+
+  .twm-river-grid {
+    gap: 5px;
+    padding: 6px 4px;
+  }
+
+  .twm-river-grid > span:not(.twm-tile-sm) {
+    font-size: 16px !important;
+  }
+
+  .twm-river-grid .twm-tile-sm {
+    min-width: clamp(38px, 4.7vw, 48px);
+    height: clamp(48px, 5.9vw, 60px);
+    padding: 0 3px;
+    font-size: clamp(16px, 2.1vw, 21px);
+    border-radius: 7px;
+    border-width: 1.5px;
+    box-shadow: 0 3px 0 #0b5139, 0 4px 6px rgba(0, 0, 0, 0.32);
+  }
+
+  /* 動作列・己方列・提示字 */
+  .twm-action-bar {
+    gap: 8px;
+    padding: 7px 10px;
+  }
+
+  .twm-act-btn {
+    min-height: 50px;
+    padding: 0 18px;
+    font-size: 17px;
+  }
+
+  .twm-act-timer {
+    font-size: 14px;
+    padding: 4px 10px;
+  }
+
+  .twm-my-bar {
+    padding: 6px 12px;
+    gap: 8px;
+    border-radius: 10px;
+  }
+
+  .twm-my-bar .twm-tile-sm.xs {
+    min-width: 32px;
+    height: 40px;
+    font-size: 15px;
+  }
+
+  .twm-tenpai-hint {
+    font-size: clamp(14px, 1.75vw, 16.5px);
+    min-height: 24px;
+    padding: 2px 6px;
+  }
+
+  /* 底部玩家手牌主角級放大（1.4x ~ 1.55x） */
+  .twm-hand-wrap {
+    gap: 7px;
+    padding: 6px 4px 4px;
+  }
+
+  .twm-hand-row {
+    gap: clamp(4px, 0.8vw, 8px);
+    min-height: clamp(74px, 8.6vh, 92px);
+  }
+
+  .twm-hand-btn {
+    max-width: clamp(64px, 8.6vw, 82px);
+    min-height: 68px;
+    height: clamp(72px, 8.5vh, 90px);
+    padding: 4px 2px;
+    border-radius: 10px;
+    border-width: 2px;
+    box-shadow: 0 4px 0 #075138, 0 6px 12px rgba(0, 0, 0, 0.42);
+  }
+
+  .twm-hand-btn .twm-num {
+    font-size: clamp(23px, 3vw, 30px);
+    font-weight: 900;
+    line-height: 1;
+  }
+
+  .twm-hand-btn .twm-suit {
+    font-size: clamp(15px, 2vw, 20px);
+    font-weight: 900;
+    line-height: 1.05;
+    margin-top: 2px;
+  }
+
+  .twm-hand-btn .twm-honor {
+    font-size: clamp(27px, 3.5vw, 35px);
+    font-weight: 900;
+    line-height: 1;
+  }
+
+  .twm-hand-btn.drawn {
+    margin-left: 14px;
+  }
+
+  .twm-hand-btn.selected {
+    transform: translateY(-12px);
+  }
+
+  /* 聽牌浮窗與結算 */
+  .twm-tenpai-pop {
+    top: 56px;
+    right: 14px;
+    width: 290px;
+    padding: 12px;
+  }
+
+  .twm-tp-head {
+    font-size: 15px;
+  }
+
+  .twm-tp-item {
+    font-size: 13px;
+  }
+
+  .twm-tp-item .twm-tile-sm {
+    min-width: 34px;
+    height: 42px;
+    font-size: 16px;
+  }
+
+  .twm-settle-row {
+    font-size: 16px;
+    padding: 7px 12px;
+  }
+
+  .twm-delta-chip {
+    font-size: 14.5px;
+    padding: 8px 10px;
+  }
+
+  .twm-reveal-box {
+    max-height: 240px;
+  }
+
+  .twm-rev-head {
+    font-size: 14px;
+  }
+
+  .twm-rev-tiles .twm-tile-sm.xs {
+    min-width: 28px;
+    height: 34px;
+    font-size: 13px;
+  }
+}
+
+@media (min-width: 768px) {
+  .twm-mid-grid {
+    grid-template-columns: clamp(136px, 17vw, 186px) minmax(0, 1fr) clamp(136px, 17vw, 186px);
+  }
+
+  .twm-side-melds .twm-tile-sm.xs {
+    min-width: 33px;
+    height: 40px;
+    font-size: 15px;
+  }
+}
+
+/* 平板橫式高度保護（例如 1024×768 / 1180×820） */
+@media (min-width: 600px) and (max-height: 820px) {
+  .twm-table {
+    padding: 5px 10px 6px;
+    gap: 4px;
+  }
+
+  .twm-topbar {
+    min-height: 38px;
+    padding: 3px 10px;
+  }
+
+  .twm-opp-top {
+    padding: 4px 12px;
+  }
+
+  .twm-river-grid .twm-tile-sm {
+    min-width: 36px;
+    height: 44px;
+    font-size: 16px;
+  }
+
+  .twm-hand-row {
+    min-height: 58px;
+  }
+
+  .twm-hand-btn {
+    height: clamp(56px, 8.2vh, 68px);
+    min-height: 56px;
+  }
+
+  .twm-hand-btn .twm-num {
+    font-size: clamp(19px, 2.3vw, 24px);
+  }
+
+  .twm-hand-btn .twm-suit {
+    font-size: clamp(13px, 1.6vw, 16px);
+    margin-top: 1px;
+  }
+
+  .twm-hand-btn .twm-honor {
+    font-size: clamp(23px, 2.7vw, 28px);
+  }
+}
+
+/* 寬螢幕橫式平板（>= 900px 且 <= 820px 高）：手牌改單排，釋放中央牌河高度 */
+@media (min-width: 900px) and (max-height: 820px) {
+  .twm-hand-wrap {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 4px;
+    padding: 4px 2px 2px;
+  }
+
+  .twm-hand-row {
+    flex: 0 1 auto;
+    gap: 4px;
+    min-height: 68px;
+  }
+
+  .twm-hand-btn {
+    flex: 0 0 auto;
+    width: clamp(46px, 5.15vw, 56px);
+    max-width: 56px;
+    height: clamp(64px, 9.2vh, 76px);
+    min-height: 64px;
+  }
+
+  .twm-hand-btn .twm-num {
+    font-size: clamp(20px, 2.2vw, 24px);
+  }
+
+  .twm-hand-btn .twm-suit {
+    font-size: clamp(13px, 1.5vw, 16px);
+    margin-top: 1px;
+  }
+
+  .twm-hand-btn .twm-honor {
+    font-size: clamp(24px, 2.6vw, 28px);
+  }
+
+  .twm-hand-btn.drawn {
+    margin-left: 10px;
+  }
 }
