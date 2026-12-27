@@ -18,6 +18,7 @@ import './styles/seniorScale.css';
 
 import { wallet } from './core/wallet.js';
 import { initFontScale, getFontScale, cycleFontScale, subscribeFontScale, FONT_SCALE_META } from './core/fontScale.js';
+import { initPwa } from './core/pwa.js';
 import { audio, initAudioUnlock } from './core/audio.js';
 import { fx } from './core/fx.js';
 import { pachinkoFX } from './core/pachinkoFX.js';
@@ -76,6 +77,7 @@ let currentCasinoSub = 'slot';
 let activeModule = null;
 
 initFontScale();
+initPwa();
 
 const appRoot = document.querySelector('#app');
 const isStandaloneMonopoly = new URLSearchParams(window.location.search).get('view') === 'monopoly25d';

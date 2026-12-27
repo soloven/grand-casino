@@ -1,19 +1,32 @@
 {
   "name": "Grand Casino 皇家虛擬娛樂城",
   "short_name": "皇家娛樂城",
-  "description": "手機直式單手遊玩多合一虛擬娛樂城：餃子拉霸、小瑪莉、21點、二人快速麻將、大富翁與地下城冒險。",
+  "description": "手機與平板皆宜的多合一虛擬娛樂城：傳統台灣麻將、象棋專區、骰子專區、日式推幣機、正宗柏青哥、2.5D 台灣大富翁與賭神之塔冒險。",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#0b0914",
-  "theme_color": "#0b0914",
+  "orientation": "any",
+  "background_color": "#1B1038",
+  "theme_color": "#1B1038",
   "lang": "zh-Hant",
   "icons": [
     {
-      "src": "./icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
