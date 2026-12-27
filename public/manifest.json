@@ -2,7 +2,7 @@
   "name": "Grand Casino 皇家虛擬娛樂城",
   "short_name": "皇家娛樂城",
   "description": "手機直式單手遊玩多合一虛擬娛樂城：餃子拉霸、小瑪莉、21點、二人快速麻將、大富翁與地下城冒險。",
-  "start_url": "/",
+  "start_url": "./",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#0b0914",
@@ -10,7 +10,7 @@
   "lang": "zh-Hant",
   "icons": [
     {
-      "src": "/icon.svg",
+      "src": "./icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"

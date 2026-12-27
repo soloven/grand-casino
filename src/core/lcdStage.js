@@ -65,14 +65,21 @@ function loadImage(src) {
   });
 }
 
+function toAssetUrl(p) {
+  if (!p) return null;
+  const s = String(p);
+  if (/^(https?:|data:|blob:)/.test(s)) return s;
+  return `${import.meta.env.BASE_URL}${s.replace(/^(\.\/|\/)+/, '')}`;
+}
+
 async function loadWithAutoExt(baseName, explicitSrc = null) {
   if (explicitSrc) {
-    const img = await loadImage(explicitSrc);
+    const img = await loadImage(toAssetUrl(explicitSrc));
     if (img) return img;
   }
   for (const ext of EXT_ORDER) {
-    const url = `/animations/${baseName}.${ext}`;
-    if (url === explicitSrc) continue;
+    const url = toAssetUrl(`animations/${baseName}.${ext}`);
+    if (url === toAssetUrl(explicitSrc)) continue;
     const img = await loadImage(url);
     if (img) return img;
   }
@@ -203,7 +210,7 @@ async function preloadAssets() {
   preloadStarted = true;
 
   try {
-    const res = await fetch('/animations/manifest.json', { cache: 'no-store' });
+    const res = await fetch(toAssetUrl('animations/manifest.json'), { cache: 'no-store' });
     if (res.ok) {
       const data = await res.json();
       if (data && typeof data === 'object') {
@@ -217,10 +224,10 @@ async function preloadAssets() {
     // 沒有 manifest 仍可自動偵測或降級
   }
 
-  const idleSrc = manifestData.states?.idle?.src || null;
-  const reachSrc = manifestData.states?.reach?.src || null;
-  const winSrc = manifestData.states?.win?.src || null;
-  const sheetSrc = manifestData.spriteSheet?.src || null;
+  const idleSrc = toAssetUrl(manifestData.states?.idle?.src);
+  const reachSrc = toAssetUrl(manifestData.states?.reach?.src);
+  const winSrc = toAssetUrl(manifestData.states?.win?.src);
+  const sheetSrc = toAssetUrl(manifestData.spriteSheet?.src);
 
   // 若 manifest 內沒有對應項目，仍支援自動嘗試副檔名（若全部缺失會降級至內建 Canvas）
   const [idleImg, reachImg, winImg, sheetImg] = await Promise.all([

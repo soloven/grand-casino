@@ -58,10 +58,11 @@ function unprojectX(canvasX, canvasY) {
 }
 
 function loadBgImage(onLoaded) {
+  const base = import.meta.env.BASE_URL;
   const candidates = [
-    '/assets/coin_pusher_bg.jpg',
-    '/assets/coin_pusher_bg.png',
-    '/assets/coin_pusher_bg.webp'
+    `${base}assets/coin_pusher_bg.jpg`,
+    `${base}assets/coin_pusher_bg.png`,
+    `${base}assets/coin_pusher_bg.webp`
   ];
   let idx = 0;
   let cancelled = false;

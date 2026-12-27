@@ -77,11 +77,20 @@ async function loadCutinManifest() {
   if (cutinLoaded) return;
   cutinLoaded = true;
   try {
-    const res = await fetch('/cutins/manifest.json', { cache: 'no-store' });
+    const base = import.meta.env.BASE_URL;
+    const res = await fetch(`${base}cutins/manifest.json`, { cache: 'no-store' });
     if (!res.ok) return;
     const data = await res.json();
     if (data && typeof data.cutins === 'object' && data.cutins !== null) {
-      cutinMap = { ...cutinMap, ...data.cutins };
+      const normalized = {};
+      for (const [k, v] of Object.entries(data.cutins)) {
+        if (typeof v === 'string' && !/^(https?:|data:|blob:)/.test(v)) {
+          normalized[k] = `${base}${v.replace(/^(\.\/|\/)+/, '')}`;
+        } else {
+          normalized[k] = v;
+        }
+      }
+      cutinMap = { ...cutinMap, ...normalized };
     }
   } catch {
     // 若無設定檔則自動使用內建 SVG 霓虹圖騰

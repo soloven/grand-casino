@@ -85,7 +85,7 @@ export function createTaiwanMapRenderer(canvas, { getState, onTileTap = () => {}
       mapReady = true;
     }
   };
-  imgLoader.src = '/assets/taiwan_map_bg.jpg';
+  imgLoader.src = `${import.meta.env.BASE_URL}assets/taiwan_map_bg.jpg`;
 
   let width = 390;
   let height = 700;
