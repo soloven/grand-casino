@@ -18,7 +18,6 @@ import {
   tileLabel,
   tileShortLabel,
   tileClass,
-  tileHtmlInner,
   canHu16,
   getTenpaiWaits16,
   getAnkanOptions,
@@ -32,6 +31,11 @@ import {
   aiChooseSelfAction,
   aiChooseClaim
 } from './twRules.js';
+import {
+  renderMahjongTileImg,
+  getCornerIndexEnabled,
+  toggleCornerIndex
+} from '../mahjongTiles.js';
 
 const TURN_MS = 15000;
 const CLAIM_MS = 8000;
@@ -1038,7 +1042,10 @@ export function mountTaiwanMahjong(container, opts = {}) {
     if (!list.length) return '';
     return `<div class="twm-melds-row">${list.map((m) => `
       <div class="twm-meld-grp ${m.type === 'ankan' ? 'ankan' : ''}">
-        ${arr(m.tiles).map((t) => `<span class="twm-tile-sm xs ${tileClass(t)}">${m.type === 'ankan' ? '🀫' : tileShortLabel(t)}</span>`).join('')}
+        ${arr(m.tiles).map((t) => {
+          const isBack = m.type === 'ankan';
+          return `<span class="twm-tile-sm xs ${isBack ? 'back' : tileClass(t)}" title="${isBack ? '暗槓' : esc(tileLabel(t))}">${renderMahjongTileImg(isBack ? 'back' : t, { alt: isBack ? '暗槓' : tileLabel(t) })}</span>`;
+        }).join('')}
       </div>
     `).join('')}</div>`;
   };
@@ -1187,8 +1194,11 @@ export function mountTaiwanMahjong(container, opts = {}) {
                 <span style="color:${isW ? '#fde047' : '#94a3b8'};">${isW ? '🎉 胡牌' : '亮牌'}</span>
               </div>
               <div class="twm-rev-tiles">
-                ${m.map((mg) => `<span class="twm-meld-grp">${arr(mg.tiles).map((t) => `<span class="twm-tile-sm xs ${tileClass(t)}">${tileShortLabel(t)}</span>`).join('')}</span>`).join('')}
-                ${h.map((t) => `<span class="twm-tile-sm xs ${tileClass(t)}">${tileShortLabel(t)}</span>`).join('')}
+                ${m.map((mg) => `<span class="twm-meld-grp">${arr(mg.tiles).map((t) => {
+                  const isBack = mg.type === 'ankan';
+                  return `<span class="twm-tile-sm xs ${isBack ? 'back' : tileClass(t)}" title="${isBack ? '暗槓' : esc(tileLabel(t))}">${renderMahjongTileImg(isBack ? 'back' : t, { alt: isBack ? '暗槓' : tileLabel(t) })}</span>`;
+                }).join('')}</span>`).join('')}
+                ${h.map((t) => `<span class="twm-tile-sm xs ${tileClass(t)}" title="${esc(tileLabel(t))}">${renderMahjongTileImg(t, { alt: tileLabel(t) })}</span>`).join('')}
               </div>
             </div>
           `;
@@ -1201,7 +1211,7 @@ export function mountTaiwanMahjong(container, opts = {}) {
             const t = typeof it === 'string' ? it : it.t;
             const isLatest = it.seq === gs.lastDiscard?.seq && gs.lastDiscard?.seq > 0;
             const sameHl = Boolean(selTile && t === selTile && !isLatest);
-            return `<span class="twm-tile-sm ${tileClass(t)} ${isLatest ? 'latest' : ''} ${sameHl ? 'same-hl' : ''}">${tileShortLabel(t)}</span>`;
+            return `<span class="twm-tile-sm ${tileClass(t)} ${isLatest ? 'latest' : ''} ${sameHl ? 'same-hl' : ''}" title="${esc(tileLabel(t))}">${renderMahjongTileImg(t, { alt: tileLabel(t) })}</span>`;
           }).join('')
           : '<span style="font-size:10.5px;color:rgba(255,255,255,0.45);padding-top:16px;">尚未出牌</span>'}
       </div>
@@ -1212,6 +1222,8 @@ export function mountTaiwanMahjong(container, opts = {}) {
     const myWind = WIND_CN[seatWindOf(mySeat, gs.dealerSeat)];
     const isMyDealer = mySeat === gs.dealerSeat;
     const setObj = gs.settlement;
+    const cornerIdxOn = getCornerIndexEnabled();
+    const lastDiscTile = gs.phase !== 'ended' ? gs.lastDiscard?.tile : null;
 
     container.innerHTML = `
       <div class="twm-table ${tableShake ? 'shake' : ''}" id="twm-table">
@@ -1222,6 +1234,7 @@ export function mountTaiwanMahjong(container, opts = {}) {
             ${mode === 'solo' && winStreak >= 2 ? `<span class="twm-streak-pill">🔥${winStreak}連×${streakMult.toFixed(1)}</span>` : ''}
           </div>
           <div class="twm-top-right">
+            <button type="button" class="twm-face-btn ${cornerIdxOn ? 'on' : ''}" id="twm-face-toggle" aria-label="切換經典牌面與數字角標" title="切換經典牌面 / 附小字角標">${cornerIdxOn ? '🔢角標' : '🀄經典'}</button>
             ${myWaits.length > 0 ? `<button type="button" class="twm-tenpai-btn" id="twm-tenpai-btn">👀 聽牌(${myWaits.length})</button>` : ''}
             <button type="button" class="twm-exit-btn" id="twm-exit-btn" aria-label="離開牌桌">🚪</button>
           </div>
@@ -1236,7 +1249,7 @@ export function mountTaiwanMahjong(container, opts = {}) {
             <div class="twm-tp-grid">
               ${myWaits.map((w) => `
                 <div class="twm-tp-item">
-                  <span class="twm-tile-sm ${tileClass(w.tile)}">${tileShortLabel(w.tile)}</span>
+                  <span class="twm-tile-sm ${tileClass(w.tile)}" title="${esc(tileLabel(w.tile))}">${renderMahjongTileImg(w.tile, { alt: tileLabel(w.tile) })}</span>
                   <span>剩${w.left}</span>
                 </div>
               `).join('')}
@@ -1256,7 +1269,10 @@ export function mountTaiwanMahjong(container, opts = {}) {
             <div class="twm-timer-wrap">
               <div class="twm-timer-fill ${remSec <= 4 ? 'urgent' : ''}" style="width:${gs.phase === 'ended' ? 0 : pct}%;"></div>
             </div>
-            <div class="twm-status-line">${esc(gs.log || '')}</div>
+            <div class="twm-status-line">
+              <span>${esc(gs.log || '')}</span>
+              ${lastDiscTile ? `<span class="twm-tile-sm inline-mini ${tileClass(lastDiscTile)}" title="${esc(tileLabel(lastDiscTile))}">${renderMahjongTileImg(lastDiscTile, { alt: tileLabel(lastDiscTile) })}</span>` : ''}
+            </div>
             ${riverHtml}
           </div>
           ${renderOppCard(rightSeat, false)}
@@ -1303,7 +1319,7 @@ export function mountTaiwanMahjong(container, opts = {}) {
                 const isDrawn = !drawnMarked && myTurn && myDrawn && idx === displayIndices[displayIndices.length - 1];
                 if (isDrawn) drawnMarked = true;
                 const cls = ['twm-hand-btn', tileClass(t), selectedIdx === idx ? 'selected' : '', isDrawn ? 'drawn' : ''].filter(Boolean).join(' ');
-                return `<button type="button" class="${cls}" data-idx="${idx}">${tileHtmlInner(t)}</button>`;
+                return `<button type="button" class="${cls}" data-idx="${idx}" aria-label="${esc(tileLabel(t))}" title="${esc(tileLabel(t))}">${renderMahjongTileImg(t, { alt: tileLabel(t) })}</button>`;
               }).join('')}
             </div>
           `).join('')}
@@ -1315,15 +1331,26 @@ export function mountTaiwanMahjong(container, opts = {}) {
               <div class="modal-title">${esc(setObj.headline)}</div>
               ${arr(setObj.winners).length ? `
                 <div class="twm-settle-list">
-                  ${arr(setObj.winners).map((w) => `
+                  ${arr(setObj.winners).map((w) => {
+                    const wh = sortTiles(arr(obj(gs.revealedHands)[w.uid]));
+                    const wm = arr(obj(gs.melds)[w.uid]);
+                    const winTilesHtml = (wh.length || wm.length) ? `
+                      <div class="twm-settle-tiles">
+                        ${wm.map((mg) => `<span class="twm-meld-grp">${arr(mg.tiles).map((t) => `<span class="twm-tile-sm xs ${mg.type === 'ankan' ? 'back' : tileClass(t)}">${renderMahjongTileImg(mg.type === 'ankan' ? 'back' : t, { alt: tileLabel(t) })}</span>`).join('')}</span>`).join('')}
+                        ${wh.map((t) => `<span class="twm-tile-sm xs ${tileClass(t)}">${renderMahjongTileImg(t, { alt: tileLabel(t) })}</span>`).join('')}
+                      </div>
+                    ` : '';
+                    return `
                     <div style="font-size:12px;font-weight:900;color:#fde047;margin-top:2px;">🏆 ${esc(w.nickname)}（${w.totalTai} 台・+${fmt(w.gain)}）</div>
+                    ${winTilesHtml}
                     ${arr(w.items).map((it) => `
                       <div class="twm-settle-row">
                         <span>${esc(it.name)}</span>
                         <span class="text-gold" style="font-weight:900;">+${it.tai} 台</span>
                       </div>
                     `).join('')}
-                  `).join('')}
+                  `;
+                  }).join('')}
                 </div>
               ` : '<p style="text-align:center;color:#cbd5e1;font-size:12.5px;margin:6px 0;">四家無輸贏</p>'}
               <div class="twm-delta-grid">
@@ -1355,6 +1382,12 @@ export function mountTaiwanMahjong(container, opts = {}) {
 
   const bindEvents = (gs, myHand, myTurn, myClaimOpts) => {
     container.querySelector('#twm-exit-btn')?.addEventListener('click', () => { audio.btn(); onLeave(); });
+    container.querySelector('#twm-face-toggle')?.addEventListener('click', () => {
+      audio.btn();
+      const next = toggleCornerIndex();
+      showToast(next ? '已開啟牌面數字角標（新手好認）' : '已切換為經典純傳統牌面', 'info');
+      render();
+    });
     container.querySelector('#twm-leave-peek')?.addEventListener('click', () => { audio.btn(); onLeave(); });
     container.querySelector('#twm-modal-leave')?.addEventListener('click', () => { audio.btn(); onLeave(); });
     container.querySelector('#twm-tenpai-btn')?.addEventListener('click', () => {

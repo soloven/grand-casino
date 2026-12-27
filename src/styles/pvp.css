@@ -547,23 +547,22 @@
 .pvp-mj-btn.sel { transform: translateY(-6px); outline: 2px solid #fde047; }
 .pvp-mj-tile {
   display: inline-flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 40px;
+  width: 32px;
+  height: 43px;
+  padding: 1px;
   border-radius: 6px;
-  background: #fefce8;
-  color: #1e293b;
-  font-size: 13px;
-  font-weight: 900;
-  border: 1px solid #cbd5e1;
+  background: linear-gradient(180deg, #fffdf7 0%, #f2ebdc 82%, #ded3bc 100%);
+  border: 1px solid #b5a689;
+  border-top: 2px solid #10b981;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 3px 0 #0a6345;
+  overflow: hidden;
+  flex-shrink: 0;
 }
-.pvp-mj-tile.wan { color: #b91c1c; }
-.pvp-mj-tile.sm { width: 22px; height: 28px; font-size: 10px; }
-.pvp-mj-tile small { font-size: 8px; line-height: 1; }
+.pvp-mj-tile.sm { width: 24px; height: 32px; border-radius: 4px; border-top-width: 1.5px; box-shadow: 0 2px 0 #0a6345; }
 .pvp-mj-claim { display: flex; gap: 6px; justify-content: center; }
-.pvp-mj-meld { display: inline-block; margin-right: 6px; color: #fde047; font-weight: 800; font-size: 11px; }
+.pvp-mj-meld { display: inline-flex; gap: 1px; margin-right: 6px; align-items: center; }
 
 /* Monopoly 2.5D PVP */
 .pvp-mono-root {

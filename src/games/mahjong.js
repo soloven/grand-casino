@@ -18,6 +18,7 @@ import { createTimers, fmt, showToast } from '../core/ui.js';
 import { TW_STAKE_PRESETS } from './mahjong/twRules.js';
 import { mountTaiwanMahjong } from './mahjong/taiwanMahjong.js';
 import { setPendingPvpPreset } from './pvpLobby.js';
+import { renderMahjongTileImg } from './mahjongTiles.js';
 
 const WAN_TYPES = ['1m', '2m', '3m', '4m', '5m', '6m', '7m', '8m', '9m'];
 const PIN_TYPES = ['1p', '2p', '3p', '4p', '5p', '6p', '7p', '8p', '9p'];
@@ -702,7 +703,7 @@ function renderHandRows() {
         const idx = globalIdx;
         globalIdx += 1;
         const cls = ['mj-hand-btn', tileClass(t), state.selectedIdx === idx ? 'selected' : '', state.drawnTileIdx === idx ? 'drawn' : ''].filter(Boolean).join(' ');
-        return `<button type="button" class="${cls}" data-hidx="${idx}">${tileHtmlInner(t)}</button>`;
+        return `<button type="button" class="${cls}" data-hidx="${idx}" aria-label="${tileLabel(t)}" title="${tileLabel(t)}">${renderMahjongTileImg(t, { alt: tileLabel(t) })}</button>`;
       }).join('')}
     </div>
   `).join('');
@@ -722,7 +723,7 @@ function renderTenpaiHint() {
 
 function renderMelds(melds) {
   if (!melds || !melds.length) return '';
-  return `<div class="mj-melds">${melds.map((m) => `<div class="mj-meld-group">${m.tiles.map((t) => `<span class="mj-tile sm ${tileClass(t)}">${tileShortLabel(t)}</span>`).join('')}</div>`).join('')}</div>`;
+  return `<div class="mj-melds">${melds.map((m) => `<div class="mj-meld-group">${m.tiles.map((t) => `<span class="mj-tile sm ${m.type === 'ankan' ? 'back' : tileClass(t)}" title="${m.type === 'ankan' ? '暗槓' : tileLabel(t)}">${renderMahjongTileImg(m.type === 'ankan' ? 'back' : t, { alt: m.type === 'ankan' ? '暗槓' : tileLabel(t) })}</span>`).join('')}</div>`).join('')}</div>`;
 }
 
 function openSettings() {
@@ -896,10 +897,10 @@ function render() {
             ? `<span style="color:#fbbf24;">🔥 聽 ${waits.slice(0, 3).map((w) => tileShortLabel(w.tile)).join('')}</span>`
             : '<span style="color:#94a3b8;">未聽</span>');
         const meldTiles = (state.melds[s] || []).map((m) =>
-          `<div class="mj-meld-group">${m.tiles.map((t) => `<span class="mj-tile xs ${tileClass(t)}">${tileShortLabel(t)}</span>`).join('')}</div>`
+          `<div class="mj-meld-group">${m.tiles.map((t) => `<span class="mj-tile xs ${m.type === 'ankan' ? 'back' : tileClass(t)}">${renderMahjongTileImg(m.type === 'ankan' ? 'back' : t, { alt: m.type === 'ankan' ? '暗槓' : tileLabel(t) })}</span>`).join('')}</div>`
         ).join('');
         const handTiles = sortTiles(state.hands[s] || []).map((t) =>
-          `<span class="mj-tile xs ${tileClass(t)}">${tileShortLabel(t)}</span>`
+          `<span class="mj-tile xs ${tileClass(t)}" title="${tileLabel(t)}">${renderMahjongTileImg(t, { alt: tileLabel(t) })}</span>`
         ).join('');
         return `
           <div class="mj-rev-row">
@@ -924,7 +925,7 @@ function render() {
         <div class="mj-river-wrap">
           <div class="mj-river">
             ${aiRiversMerged.length
-              ? aiRiversMerged.map((it) => `<span class="mj-tile sm ${tileClass(it.t)} ${it.latest ? 'latest' : ''}">${tileShortLabel(it.t)}</span>`).join('')
+              ? aiRiversMerged.map((it) => `<span class="mj-tile sm ${tileClass(it.t)} ${it.latest ? 'latest' : ''}" title="${tileLabel(it.t)}">${renderMahjongTileImg(it.t, { alt: tileLabel(it.t) })}</span>`).join('')
               : `<span style="font-size:11px;color:rgba(255,255,255,0.45);">對手河牌區（牌山 ${state.wall.length} 張）</span>`}
           </div>
           ${revealHtml}
@@ -934,7 +935,7 @@ function render() {
               ? state.rivers[0].map((it) => {
                   const t = tileOf(it);
                   const isLatest = typeof it === 'object' && it.seq === state.lastDiscardSeq && state.lastDiscardSeq > 0;
-                  return `<span class="mj-tile sm ${tileClass(t)} ${isLatest ? 'latest' : ''}">${tileShortLabel(t)}</span>`;
+                  return `<span class="mj-tile sm ${tileClass(t)} ${isLatest ? 'latest' : ''}" title="${tileLabel(t)}">${renderMahjongTileImg(t, { alt: tileLabel(t) })}</span>`;
                 }).join('')
               : '<span style="font-size:11px;color:rgba(255,255,255,0.45);">你的河牌區</span>'}
           </div>

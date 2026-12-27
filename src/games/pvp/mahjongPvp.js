@@ -1,5 +1,6 @@
 import { audio } from '../../core/audio.js';
 import { roomService } from '../../core/roomService.js';
+import { renderMahjongTileImg } from '../mahjongTiles.js';
 
 const WAN = ['1m', '2m', '3m', '4m', '5m', '6m', '7m', '8m', '9m'];
 const HONORS = ['E', 'S', 'W', 'N', 'Z', 'F', 'B'];
@@ -274,7 +275,7 @@ export function mountMahjongPvp(container, { room: initRoom, myUid, onFinish, on
 
   const tileHtml = (t, extraCls = '') => {
     const isWan = t.endsWith('m');
-    return `<span class="pvp-mj-tile ${isWan ? 'wan' : 'honor'} ${extraCls}">${SHORT[t] || t}${isWan ? '<small>萬</small>' : ''}</span>`;
+    return `<span class="pvp-mj-tile ${isWan ? 'wan' : 'honor'} ${extraCls}" title="${esc(CN[t] || t)}">${renderMahjongTileImg(t, { alt: CN[t] || t })}</span>`;
   };
 
   const render = () => {
@@ -299,7 +300,7 @@ export function mountMahjongPvp(container, { room: initRoom, myUid, onFinish, on
       </div>
       <div class="pvp-mj-opp">
         <span>${esc(opp?.avatar || '🀄')} ${esc(opp?.nickname || '對手')}（${oppHand.length}張）</span>
-        <div class="pvp-mj-melds">${(gs.melds?.[opp?.uid] || []).map((m) => `<span class="pvp-mj-meld">[${m.map((x) => SHORT[x]).join('')}]</span>`).join('')}</div>
+        <div class="pvp-mj-melds">${(gs.melds?.[opp?.uid] || []).map((m) => `<span class="pvp-mj-meld">${m.map((x) => tileHtml(x, 'sm')).join('')}</span>`).join('')}</div>
       </div>
       <div class="pvp-mj-river">
         <div class="pvp-mj-river-lbl">牌河紀錄</div>
@@ -315,7 +316,7 @@ export function mountMahjongPvp(container, { room: initRoom, myUid, onFinish, on
           <button type="button" class="btn-dark" id="pvp-mj-pass">過</button>
         </div>
       ` : ''}
-      <div class="pvp-mj-my-melds">${(gs.melds?.[myUid] || []).map((m) => `<span class="pvp-mj-meld">[${m.map((x) => SHORT[x]).join('')}]</span>`).join('')}</div>
+      <div class="pvp-mj-my-melds">${(gs.melds?.[myUid] || []).map((m) => `<span class="pvp-mj-meld">${m.map((x) => tileHtml(x, 'sm')).join('')}</span>`).join('')}</div>
       <div class="pvp-mj-hand">
         ${myHand.map((t, idx) => `
           <button type="button" class="pvp-mj-btn ${idx === selectedIdx ? 'sel' : ''}" data-idx="${idx}" ${myTurn ? '' : 'disabled'}>
