@@ -1,0 +1,597 @@
+/* ================= AUTHENTIC JAPANESE PACHINKO ================= */
+
+.pko-select-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pko-select-hero {
+  border-radius: 18px;
+  padding: 14px;
+  text-align: center;
+  background:
+    radial-gradient(circle at 50% 15%, rgba(250, 204, 21, 0.25), transparent 52%),
+    linear-gradient(160deg, #3b0d24 0%, #170a2b 100%);
+  border: 2px solid var(--gold);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+}
+
+.pko-select-hero h2 {
+  font-size: 19px;
+  font-weight: 900;
+  color: var(--gold-light);
+}
+
+.pko-select-hero p {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+
+.pko-sec-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--gold-light);
+  letter-spacing: 0.4px;
+}
+
+.pko-rate-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.pko-choice-card {
+  min-height: 62px;
+  padding: 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  text-align: left;
+}
+
+.pko-choice-card.active {
+  background: linear-gradient(160deg, rgba(245, 197, 66, 0.24), rgba(180, 83, 9, 0.18));
+  border-color: var(--gold);
+  box-shadow: 0 0 14px rgba(245, 197, 66, 0.3);
+}
+
+.pko-choice-card strong {
+  font-size: 14px;
+  color: #fff;
+}
+
+.pko-choice-card small {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.pko-spec-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pko-spec-meta {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 3px;
+}
+
+.pko-tag {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(245, 197, 66, 0.18);
+  color: #fef08a;
+  border: 1px solid rgba(245, 197, 66, 0.4);
+}
+
+.pko-ic-box {
+  border-radius: 14px;
+  padding: 10px 12px;
+  background: rgba(0, 0, 0, 0.38);
+  border: 1.5px solid rgba(56, 189, 248, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pko-ic-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.pko-ic-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.pko-snacks-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 11px;
+}
+
+.pko-snack-chip {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+/* ---------- Vertical Pachinko Cabinet ---------- */
+
+.pko-machine {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 4px 6px 6px;
+  gap: 4px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.pko-topbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.pko-ball-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  min-height: 44px;
+  border-radius: 12px;
+  background: #0d0816;
+  border: 1.5px solid var(--gold);
+  font-size: 12px;
+  font-weight: 900;
+  color: #fef08a;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pko-top-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.pko-mini-btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 7px;
+  border-radius: 10px;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* Top Movable Yakumono (Splitting Golden Dumpling) */
+.pko-yakumono {
+  position: relative;
+  height: 46px;
+  flex-shrink: 0;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #3c1428 0%, #19091a 100%);
+  border: 2px solid #d4af37;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-shadow: inset 0 0 16px rgba(0, 0, 0, 0.7), 0 0 14px rgba(245, 197, 66, 0.28);
+}
+
+.pko-yk-core {
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: #fef08a;
+  text-shadow: 0 0 10px #f59e0b;
+  z-index: 1;
+  transition: transform 0.25s ease;
+}
+
+.pko-yk-half {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 26px;
+  line-height: 1;
+  transition: transform 0.35s cubic-bezier(0.2, 1.5, 0.35, 1);
+  z-index: 2;
+  filter: drop-shadow(0 0 8px rgba(245, 197, 66, 0.85));
+}
+
+.pko-yk-left {
+  left: 18px;
+}
+
+.pko-yk-right {
+  right: 18px;
+}
+
+.pko-yakumono.reach {
+  border-color: #ff2e43;
+  animation: pkoYkShake 0.22s infinite ease-in-out;
+  box-shadow: 0 0 22px rgba(255, 46, 67, 0.9);
+}
+
+.pko-yakumono.open {
+  border-color: #fff;
+  background: linear-gradient(90deg, #dc2626, #f59e0b, #22c55e, #38bdf8, #a855f7, #dc2626);
+  background-size: 260% 100%;
+  animation: pkRainbowFlow 0.9s linear infinite;
+}
+
+.pko-yakumono.open .pko-yk-left {
+  transform: translate(-64px, -50%) rotate(-18deg) scale(1.18);
+}
+
+.pko-yakumono.open .pko-yk-right {
+  transform: translate(64px, -50%) rotate(18deg) scale(1.18);
+}
+
+@keyframes pkoYkShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  75% { transform: translateX(3px); }
+}
+
+/* Central 2D Physics Board + Embedded 16:9 LCD */
+.pko-board-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 344px;
+  aspect-ratio: 340 / 360;
+  margin: 0 auto;
+  border-radius: 18px;
+  border: 2.5px solid #e2bc4e;
+  background: #0d0818;
+  overflow: hidden;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65);
+  touch-action: none;
+  flex-shrink: 0;
+}
+
+.pko-physics-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+/* Embedded LCD Window matching physics LCD_BOX (52/340, 44/360, 236/340, 132/360) */
+.pko-embedded-lcd {
+  position: absolute;
+  left: 15.3%;
+  top: 12.2%;
+  width: 69.4%;
+  height: 36.7%;
+  z-index: 4;
+  border-radius: 9px;
+  overflow: hidden;
+}
+
+.pko-embedded-lcd .lcd-frame {
+  width: 100%;
+  height: 100%;
+  padding: 2px;
+  border-radius: 9px;
+  border-width: 1.5px;
+}
+
+.pko-embedded-lcd .lcd-sprite-toggle {
+  display: none;
+}
+
+.pko-embedded-lcd .lcd-subtitle {
+  font-size: 9px;
+  padding: 2px 5px;
+  bottom: 2px;
+}
+
+/* 3 Big Metallic Digits Overlay Inside LCD */
+.pko-digits-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: none;
+  padding-bottom: 14px;
+}
+
+.pko-digit {
+  width: 44px;
+  height: 54px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(10, 6, 22, 0.72), rgba(20, 10, 34, 0.85));
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 38px;
+  font-weight: 900;
+  line-height: 1;
+  text-shadow: 0 3px 0 #1f0404, 0 0 12px currentColor;
+  font-variant-numeric: tabular-nums;
+}
+
+.pko-digit.odd {
+  color: #ff4d6d;
+  border-color: #fde047;
+}
+
+.pko-digit.even {
+  color: #7dd3fc;
+  border-color: #38bdf8;
+}
+
+.pko-digit.seven {
+  color: #fde047;
+  border-color: #fff;
+  box-shadow: 0 0 14px rgba(253, 224, 71, 0.9);
+}
+
+.pko-digit.rolling {
+  filter: blur(1.2px);
+  transform: scale(0.95);
+}
+
+/* Drama Text Inside LCD (警告 → 覺醒 → 決戰) */
+.pko-drama-banner {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 4px;
+  z-index: 9;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 900;
+  color: #fef08a;
+  background: linear-gradient(90deg, rgba(127, 29, 29, 0), rgba(220, 38, 38, 0.92), rgba(127, 29, 29, 0));
+  text-shadow: 0 2px 4px #000;
+  padding: 2px 4px;
+  pointer-events: none;
+}
+
+/* 4 Hold Orbs (保留玉) */
+.pko-holds {
+  position: absolute;
+  left: 50%;
+  top: 50.2%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(8, 5, 18, 0.86);
+  border: 1.5px solid rgba(245, 197, 66, 0.45);
+  z-index: 5;
+}
+
+.pko-hold-orb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+}
+
+.pko-hold-orb.lit-white { background: #f8fafc; box-shadow: 0 0 8px #fff; border-color: #fff; }
+.pko-hold-orb.lit-blue { background: #38bdf8; box-shadow: 0 0 10px #38bdf8; border-color: #bae6fd; }
+.pko-hold-orb.lit-green { background: #34d399; box-shadow: 0 0 10px #34d399; border-color: #a7f3d0; }
+.pko-hold-orb.lit-red { background: #ff3b5c; box-shadow: 0 0 12px #ff3b5c; border-color: #fecdd3; }
+.pko-hold-orb.lit-gold { background: #f5c542; box-shadow: 0 0 12px #f5c542; border-color: #fef08a; }
+.pko-hold-orb.lit-rainbow {
+  background: conic-gradient(#ff3b5c, #fde047, #34d399, #38bdf8, #a855f7, #ff3b5c);
+  box-shadow: 0 0 14px #fff;
+  border-color: #fff;
+  animation: pkoOrbSpin 0.8s linear infinite;
+}
+
+@keyframes pkoOrbSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Right-Strike Prompt Banner */
+.pko-right-hint {
+  position: absolute;
+  right: 8px;
+  top: 56%;
+  z-index: 6;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #dc2626, #f59e0b);
+  border: 1.5px solid #fff;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  box-shadow: 0 0 16px rgba(245, 158, 11, 0.95);
+  animation: pkoRightBounce 0.45s infinite alternate;
+  pointer-events: none;
+}
+
+@keyframes pkoRightBounce {
+  from { transform: translateX(0); }
+  to { transform: translateX(4px); }
+}
+
+/* Bottom Authentic Console */
+.pko-console {
+  flex-shrink: 0;
+  border-radius: 16px;
+  padding: 6px 8px;
+  background: linear-gradient(180deg, #271b48, #140e29);
+  border: 1.5px solid var(--border-gold);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pko-console-top {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.15fr;
+  gap: 6px;
+}
+
+.pko-console-top button {
+  min-height: 44px;
+  font-size: 11px;
+  font-weight: 900;
+  padding: 0 4px;
+}
+
+.pko-console-top .btn-stop-warn {
+  border-color: #fde047;
+  box-shadow: 0 0 12px rgba(253, 224, 71, 0.75);
+}
+
+.pko-console-top .btn-right-alert {
+  background: linear-gradient(180deg, #fde047, #f59e0b);
+  color: #1f1400;
+  border-color: #fff;
+  box-shadow: 0 0 16px rgba(250, 204, 21, 0.9);
+  animation: pkoOrbPulse 0.42s infinite alternate;
+}
+
+@keyframes pkoOrbPulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.04); }
+}
+
+.pko-console-main {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+
+.pko-push-btn {
+  width: 74px;
+  height: 74px;
+  min-width: 74px;
+  min-height: 74px;
+  border-radius: 50%;
+  border: 4px solid #cbd5e1;
+  background: radial-gradient(circle at 35% 28%, #991b1b, #450a0a 80%);
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 16px;
+  font-weight: 900;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.05;
+  box-shadow: 0 5px 0 #1f0404;
+}
+
+.pko-push-btn small {
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.pko-push-btn.hot {
+  border-color: #fef08a;
+  background: radial-gradient(circle at 35% 28%, #ff8fa3, #e63946 48%, #7f1d1d 90%);
+  color: #fff;
+  box-shadow: 0 5px 0 #450a0a, 0 0 26px rgba(255, 46, 67, 0.95);
+  animation: pkoPushHot 0.25s infinite alternate;
+}
+
+@keyframes pkoPushHot {
+  from { transform: scale(0.95); }
+  to { transform: scale(1.07); }
+}
+
+.pko-handle-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.pko-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--text-muted);
+}
+
+.pko-slider {
+  flex: 1;
+  accent-color: #f5c542;
+  height: 24px;
+  touch-action: pan-x;
+}
+
+.pko-fire-pad {
+  min-height: 46px;
+  border-radius: 12px;
+  touch-action: none;
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.pko-fire-pad.firing {
+  filter: brightness(1.18);
+  transform: scale(0.98);
+}
+
+/* Prize Counter -> TUC Exchange */
+.pko-prize-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: rgba(0, 0, 0, 0.34);
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+}
+
+.pko-prize-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.pko-tuc-window {
+  margin: 10px auto;
+  width: 100%;
+  padding: 16px 12px;
+  border-radius: 14px;
+  text-align: center;
+  background: linear-gradient(180deg, #1e293b, #0f172a);
+  border: 2px solid #94a3b8;
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.8);
+}

@@ -1,0 +1,767 @@
+/* ========== 📈 娛樂城紅綠股市看盤終端樣式 ========== */
+.stk-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1700;
+  background: rgba(5, 8, 22, 0.82);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(6px, env(safe-area-inset-top)) 6px max(6px, env(safe-area-inset-bottom));
+}
+
+.stk-shell {
+  position: relative;
+  width: min(100%, 480px);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  overflow: hidden;
+  background: linear-gradient(170deg, #131633 0%, #090c1d 100%);
+  border: 2px solid rgba(250, 204, 21, 0.62);
+  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.85), 0 0 24px rgba(168, 85, 247, 0.25);
+  color: #f8fafc;
+}
+
+.stk-shell.liq-flash {
+  animation: stkLiqShake 0.48s ease;
+  border-color: #ef4444;
+  box-shadow: 0 0 36px rgba(239, 68, 68, 0.85);
+}
+
+@keyframes stkLiqShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-7px); }
+  40% { transform: translateX(7px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(5px); }
+}
+
+@media (min-width: 760px) {
+  .stk-shell {
+    width: min(94vw, 720px);
+  }
+}
+
+.stk-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  padding: 5px 7px;
+  background: rgba(15, 23, 42, 0.94);
+  border-bottom: 1px solid rgba(250, 204, 21, 0.28);
+  flex-shrink: 0;
+}
+
+.stk-head-left,
+.stk-head-right {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.stk-title {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #fef08a;
+  white-space: nowrap;
+}
+
+.stk-bal {
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: rgba(250, 204, 21, 0.14);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.stk-mode-btn {
+  min-height: 44px;
+  min-width: 66px;
+  padding: 0 8px;
+  border-radius: 11px;
+  background: #1e293b;
+  border: 1.5px solid #475569;
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.stk-mode-btn.live {
+  background: linear-gradient(180deg, #b91c1c, #7f1d1d);
+  border-color: #fde047;
+  color: #fef9c3;
+}
+
+.stk-gear-btn,
+.stk-close-btn {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 11px;
+  background: rgba(51, 65, 85, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  color: #f8fafc;
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.stk-gear-btn.active {
+  background: #312e81;
+  border-color: #fde047;
+}
+
+.stk-news-bar {
+  padding: 4px 9px;
+  background: linear-gradient(90deg, rgba(127, 29, 29, 0.55), rgba(30, 27, 75, 0.65));
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  color: #fef3c7;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+}
+
+.stk-perk-banner {
+  padding: 5px 8px;
+  background: linear-gradient(90deg, rgba(146, 64, 14, 0.92), rgba(76, 29, 149, 0.92));
+  border-bottom: 1.5px solid #fde047;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.stk-perk-txt {
+  font-size: 11px;
+  color: #fef9c3;
+  line-height: 1.3;
+  min-width: 0;
+}
+
+.stk-perk-btn {
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #fde047, #f59e0b);
+  color: #1e1002;
+  font-size: 11.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.stk-perk-btn:disabled { opacity: 0.45; }
+
+.stk-liq-banner {
+  padding: 4px 8px;
+  background: #991b1b;
+  border-bottom: 1.5px solid #fecaca;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.stk-liq-x {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+
+.stk-god-banner {
+  padding: 4px 9px;
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.stk-god-banner.good { background: rgba(6, 78, 59, 0.78); color: #a7f3d0; }
+.stk-god-banner.gold { background: rgba(146, 64, 14, 0.75); color: #fef08a; }
+.stk-god-banner.warn { background: rgba(136, 19, 55, 0.78); color: #fecdd3; }
+
+/* ⚙️ 經濟調參小面板 */
+.stk-tune-panel {
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: rgba(15, 23, 42, 0.96);
+  border-bottom: 1.5px solid rgba(250, 204, 21, 0.45);
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.stk-tune-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.stk-tune-row input[type="range"] {
+  flex: 1;
+  max-width: 190px;
+  accent-color: #f59e0b;
+}
+
+.stk-tune-mult {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.stk-tm-btn,
+.stk-tm-reset {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 8px;
+  border-radius: 9px;
+  background: #1e293b;
+  border: 1px solid #475569;
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.stk-tm-btn.active {
+  background: #b45309;
+  border-color: #fde047;
+  color: #fff;
+}
+
+.stk-tm-reset {
+  margin-left: auto;
+  background: #334155;
+  color: #fde68a;
+}
+
+.stk-live-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  background: rgba(15, 23, 42, 0.78);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  flex-shrink: 0;
+}
+
+.stk-live-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #cbd5e1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.stk-live-track {
+  flex: 1;
+  min-width: 34px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.stk-live-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #f59e0b, #ef4444);
+}
+
+.stk-next-btn {
+  margin-left: auto;
+  min-height: 44px;
+  min-width: 74px;
+  padding: 0 9px;
+  border-radius: 10px;
+  background: #312e81;
+  border: 1px solid rgba(167, 139, 250, 0.55);
+  color: #fef08a;
+  font-size: 11.5px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.stk-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 6px 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stk-tabs-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.stk-tabs { display: flex; gap: 4px; }
+
+.stk-tab-btn {
+  min-height: 44px;
+  padding: 0 9px;
+  border-radius: 10px;
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid #475569;
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.stk-tab-btn.active {
+  background: #312e81;
+  border-color: #fde047;
+  color: #fef08a;
+}
+
+.stk-portfolio-sum {
+  font-size: 11.5px;
+  color: #e2e8f0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 台股慣例：紅漲綠跌 */
+.stk-up { color: #ff5c70; }
+.stk-down { color: #34d399; }
+.stk-flat { color: #cbd5e1; }
+
+.stk-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+@media (min-width: 760px) {
+  .stk-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+.stk-tile {
+  min-height: 88px;
+  padding: 4px;
+  border-radius: 11px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1.5px solid rgba(148, 163, 184, 0.25);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5px;
+  color: #f8fafc;
+}
+
+.stk-tile.selected {
+  border-color: #fde047;
+  background: rgba(49, 46, 129, 0.55);
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.35);
+}
+
+.stk-tile-top {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.stk-code { font-size: 8.5px; color: #94a3b8; font-weight: 800; }
+.stk-name { font-size: 10.5px; color: #f8fafc; font-weight: 900; white-space: nowrap; }
+.stk-price { font-size: 12.5px; font-weight: 900; font-variant-numeric: tabular-nums; }
+
+.stk-badge {
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.stk-badge.limit-up { background: #dc2626; color: #fff; animation: stkPulse 0.9s ease-in-out infinite alternate; }
+.stk-badge.limit-down { background: #059669; color: #fff; animation: stkPulse 0.9s ease-in-out infinite alternate; }
+
+@keyframes stkPulse {
+  from { filter: brightness(1); }
+  to { filter: brightness(1.28); }
+}
+
+.stk-div-tag {
+  font-size: 8.5px;
+  color: #fde68a;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.stk-div-tag.none { color: #94a3b8; }
+
+.stk-own-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
+  font-size: 9px;
+  color: #cbd5e1;
+  font-weight: 700;
+}
+
+.stk-con-dot {
+  padding: 0 3px;
+  border-radius: 4px;
+  font-weight: 900;
+  color: #fff;
+}
+.stk-con-dot.long { background: #b91c1c; }
+.stk-con-dot.short { background: #047857; }
+.stk-ai-tag { color: #fda4af; }
+
+/* K線 / 折線圖卡片 */
+.stk-chart-card {
+  padding: 6px;
+  border-radius: 13px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stk-chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.stk-chart-title {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stk-lim-tag {
+  font-style: normal;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 900;
+  color: #fff;
+}
+.stk-lim-tag.up { background: #dc2626; }
+.stk-lim-tag.down { background: #059669; }
+
+.stk-chart-toggle { display: flex; gap: 4px; flex-shrink: 0; }
+
+.stk-ct-btn {
+  min-height: 44px;
+  padding: 0 8px;
+  border-radius: 9px;
+  background: #1e293b;
+  border: 1px solid #475569;
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.stk-ct-btn.active { background: #0f766e; border-color: #fde047; color: #fff; }
+
+.stk-canvas-wrap {
+  width: 100%;
+  height: 136px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+@media (min-width: 760px) {
+  .stk-canvas-wrap { height: 185px; }
+}
+
+.stk-canvas { display: block; width: 100%; height: 100%; }
+
+.stk-pos-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 8px;
+  font-size: 10.5px;
+  color: #cbd5e1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 紅卡 / 黑卡快捷列 */
+.stk-card-row { display: flex; gap: 6px; }
+
+.stk-card-btn {
+  flex: 1;
+  min-height: 44px;
+  border-radius: 11px;
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #fff;
+}
+
+.stk-card-btn.red { background: linear-gradient(180deg, #ef4444, #991b1b); border: 1.5px solid #fecaca; }
+.stk-card-btn.black { background: linear-gradient(180deg, #334155, #090d16); border: 1.5px solid #94a3b8; }
+.stk-card-btn:disabled { opacity: 0.45; }
+
+/* 交易模式膠囊 & 合約下單 */
+.stk-trade-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stk-lev-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.stk-lev-btn {
+  min-height: 44px;
+  border-radius: 11px;
+  background: rgba(30, 41, 59, 0.9);
+  border: 1.5px solid #475569;
+  color: #e2e8f0;
+  font-size: 11.5px;
+  font-weight: 900;
+}
+
+.stk-lev-btn.active {
+  background: #312e81;
+  border-color: #fde047;
+  color: #fef08a;
+}
+
+.stk-lev-btn.danger.active {
+  background: linear-gradient(180deg, #b91c1c, #7c2d12);
+  border-color: #fde047;
+  color: #fff;
+}
+
+.stk-margin-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.stk-m-btn {
+  min-height: 44px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1.5px solid rgba(148, 163, 184, 0.35);
+  color: #e2e8f0;
+  font-size: 11.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.stk-m-btn.active {
+  background: #b45309;
+  border-color: #fef9c3;
+  color: #fff;
+}
+
+.stk-con-hint {
+  margin: 4px 0;
+  font-size: 10.5px;
+  color: #fde68a;
+  text-align: center;
+}
+
+.stk-con-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.stk-trade-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.stk-trade-row.sell {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.stk-btn-buy,
+.stk-btn-sell {
+  min-height: 46px;
+  padding: 0 4px;
+  border-radius: 11px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #fff;
+  white-space: nowrap;
+}
+
+.stk-btn-buy { background: linear-gradient(180deg, #dc2626, #991b1b); border: 1.5px solid #fca5a5; }
+.stk-btn-buy.max { background: linear-gradient(180deg, #f97316, #b91c1c); border-color: #fde047; }
+.stk-btn-sell { background: linear-gradient(180deg, #059669, #065f46); border: 1.5px solid #6ee7b7; }
+.stk-btn-sell.all { background: linear-gradient(180deg, #10b981, #047857); border-color: #fde047; }
+.stk-btn-buy:disabled, .stk-btn-sell:disabled { opacity: 0.36; filter: grayscale(0.4); }
+
+/* ⚡ 合約部位列表 */
+.stk-contracts-box {
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px;
+  border-radius: 12px;
+  background: rgba(24, 16, 48, 0.85);
+  border: 1.5px solid rgba(251, 146, 60, 0.45);
+}
+
+.stk-cb-head {
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #fdba74;
+}
+
+.stk-cb-item {
+  padding: 6px 7px;
+  border-radius: 10px;
+  background: rgba(9, 12, 29, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stk-cb-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.stk-cb-tag {
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 900;
+  color: #fff;
+}
+.stk-cb-tag.long { background: #dc2626; }
+.stk-cb-tag.short { background: #059669; }
+.stk-cb-pnl { margin-left: auto; font-weight: 900; font-variant-numeric: tabular-nums; }
+
+.stk-cb-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  font-size: 10px;
+  color: #cbd5e1;
+  font-variant-numeric: tabular-nums;
+}
+
+.stk-liq-txt { color: #fb923c; font-weight: 800; }
+
+.stk-cb-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stk-maint-wrap {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.stk-maint-fill { height: 100%; border-radius: 999px; transition: width 0.2s ease; }
+.stk-maint-fill.safe { background: linear-gradient(90deg, #10b981, #34d399); }
+.stk-maint-fill.warn { background: linear-gradient(90deg, #f59e0b, #fde047); }
+.stk-maint-fill.danger { background: #ef4444; animation: stkPulse 0.45s ease-in-out infinite alternate; }
+
+.stk-maint-pct { font-size: 10px; font-weight: 900; color: #f8fafc; min-width: 30px; text-align: right; }
+
+.stk-close-con-btn {
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #f59e0b, #b45309);
+  color: #1e1002;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+/* 5x 風險提示覆蓋層 */
+.stk-risk-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  background: rgba(5, 3, 14, 0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.stk-risk-card {
+  width: min(92vw, 330px);
+  padding: 16px;
+  border-radius: 18px;
+  background: linear-gradient(160deg, #450a0a, #1e1b4b);
+  border: 2px solid #f59e0b;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: center;
+}
+
+.stk-risk-title { font-size: 16px; font-weight: 900; color: #fde047; }
+.stk-risk-body { font-size: 12.5px; color: #fef2f2; line-height: 1.45; }
+.stk-risk-check { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; color: #cbd5e1; min-height: 36px; }
+.stk-risk-actions { display: flex; gap: 8px; }
+.stk-risk-cancel, .stk-risk-ok { flex: 1; min-height: 44px; border-radius: 11px; font-size: 12.5px; font-weight: 900; }
+.stk-risk-cancel { background: #334155; color: #f8fafc; }
+.stk-risk-ok { background: linear-gradient(180deg, #ef4444, #991b1b); border: 1.5px solid #fde047; color: #fff; }
+
+/* 2.5D 大富翁頂部股市按鈕 */
+.m25-stock-btn {
+  min-height: 44px;
+  min-width: 68px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #991b1b, #4c1d95);
+  border: 1.5px solid #fde047;
+  color: #fef9c3;
+  font-size: 11.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  flex-shrink: 0;
+}

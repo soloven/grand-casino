@@ -1,0 +1,650 @@
+/* ========== 台灣彈珠賓果禮品台（滿寬釘盤 × 緊湊比例 × 胡桃木框體） ========== */
+
+.pbm-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  gap: 3px;
+  padding: 3px 4px 4px;
+  overflow: hidden;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 220, 160, 0.025) 0px,
+      rgba(255, 220, 160, 0.025) 2px,
+      transparent 2px,
+      transparent 10px
+    ),
+    linear-gradient(180deg, #4b1d14 0%, #31100e 42%, #240c0b 100%);
+  border: 2px solid rgba(217, 159, 46, 0.72);
+  border-radius: 14px;
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.65);
+}
+
+body.immersive-mode .pbm-shell {
+  border-radius: 0;
+  border-left: none;
+  border-right: none;
+  padding: 3px 4px max(4px, env(safe-area-inset-bottom));
+}
+
+/* ----- Tier 1: ① ② ③ 禮品懸掛櫥窗 (11% ~ 13%) ----- */
+.pbm-showcase {
+  position: relative;
+  flex: 0 0 auto;
+  height: clamp(64px, 11.2%, 78px);
+  border-radius: 9px;
+  padding: 2px 5px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1px;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 20% 25%, rgba(255, 255, 255, 0.22) 0%, transparent 18%),
+    radial-gradient(circle at 75% 30%, rgba(254, 240, 138, 0.25) 0%, transparent 20%),
+    linear-gradient(180deg, #4a124a 0%, #260931 55%, #160521 100%);
+  border: 1.5px solid #f5c542;
+  box-shadow: inset 0 2px 8px rgba(255, 255, 255, 0.18), inset 0 -5px 12px rgba(0, 0, 0, 0.55);
+}
+
+.pbm-showcase-top {
+  position: relative;
+  z-index: 2;
+  height: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px;
+}
+
+.pbm-cabinet-title {
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.3px;
+  color: #fef08a;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+  white-space: nowrap;
+}
+
+.pbm-collection-badge {
+  font-size: 9px;
+  font-weight: 800;
+  color: #f9a8d4;
+  background: rgba(0, 0, 0, 0.5);
+  border: 1px solid rgba(244, 114, 182, 0.45);
+  border-radius: 999px;
+  padding: 0 6px;
+  line-height: 13px;
+  white-space: nowrap;
+}
+
+.pbm-gifts-row {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  align-items: center;
+  padding: 0 2px;
+}
+
+.pbm-gift-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+}
+
+.pbm-gift-wire {
+  width: 1.5px;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.pbm-gift-charm {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px;
+  border-radius: 7px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(20, 10, 35, 0.74));
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  transform-origin: top center;
+  animation: pbm-sway 3.2s ease-in-out infinite;
+  white-space: nowrap;
+}
+
+.pbm-gift-slot[data-idx="1"] .pbm-gift-charm { animation-delay: -1.1s; }
+.pbm-gift-slot[data-idx="2"] .pbm-gift-charm { animation-delay: -2.2s; }
+
+.pbm-gift-slot.target .pbm-gift-charm {
+  border-color: #fde047;
+  box-shadow: 0 0 9px rgba(253, 224, 71, 0.65);
+}
+
+.pbm-gift-slot.dropping .pbm-gift-charm {
+  animation: pbm-gift-drop 0.85s cubic-bezier(0.32, 0, 0.67, 1) forwards;
+}
+
+.pbm-gift-icon { font-size: 13px; line-height: 1; }
+.pbm-gift-meta { display: flex; flex-direction: column; line-height: 1.02; }
+.pbm-gift-name { font-size: 8px; font-weight: 800; color: #fff; }
+.pbm-gift-prize { font-size: 7.5px; font-weight: 900; color: #fde047; }
+
+.pbm-gift-lamp {
+  margin-top: 1px;
+  width: 19px;
+  height: 13px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 8.5px;
+  font-weight: 900;
+  color: rgba(255, 255, 255, 0.55);
+  background: #27152f;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.pbm-gift-slot.target .pbm-gift-lamp {
+  color: #fff;
+  background: radial-gradient(circle at 40% 35%, #fef08a, #f59e0b 65%, #b45309);
+  border-color: #fff7ed;
+  box-shadow: 0 0 7px rgba(250, 204, 21, 0.85);
+}
+
+.pbm-gift-slot.dropping .pbm-gift-lamp {
+  animation: pbm-lamp-blink 0.16s linear infinite;
+}
+
+@keyframes pbm-sway {
+  0%, 100% { transform: rotate(-2.8deg); }
+  50% { transform: rotate(2.8deg); }
+}
+
+@keyframes pbm-gift-drop {
+  0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+  25% { transform: translateY(-2px) rotate(-14deg); }
+  45% { transform: translateY(0) rotate(14deg); }
+  100% { transform: translateY(44px) rotate(24deg) scale(0.8); opacity: 0; }
+}
+
+@keyframes pbm-lamp-blink {
+  0%, 100% { filter: brightness(1.5); }
+  50% { filter: brightness(0.7); }
+}
+
+/* ----- Tier 2: 中層緊湊小瑪莉跑道燈圈 (22% ~ 25%) ----- */
+.pbm-mary-board {
+  position: relative;
+  flex: 0 0 auto;
+  height: clamp(142px, 22.8%, 166px);
+  border-radius: 11px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 48%, rgba(168, 85, 247, 0.34) 0%, rgba(46, 16, 101, 0.88) 58%, #170826 100%);
+  border: 2px solid #eab308;
+  box-shadow:
+    inset 0 0 16px rgba(236, 72, 153, 0.32),
+    0 2px 8px rgba(0, 0, 0, 0.55);
+}
+
+.pbm-mascot-corner {
+  position: absolute;
+  bottom: 2px;
+  width: 30px;
+  height: 30px;
+  z-index: 3;
+  border-radius: 7px;
+  background: radial-gradient(circle at 50% 40%, rgba(254, 240, 138, 0.25), rgba(15, 7, 30, 0.68));
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.pbm-mascot-corner.left { left: 3px; }
+.pbm-mascot-corner.right { right: 3px; transform: scaleX(-1); }
+
+.pbm-mascot-corner canvas {
+  width: 28px;
+  height: 28px;
+  display: block;
+}
+
+.pbm-mascot-fallback {
+  font-size: 16px;
+  animation: pbm-bob 1.8s ease-in-out infinite;
+}
+
+@keyframes pbm-bob {
+  0%, 100% { transform: translateY(1px); }
+  50% { transform: translateY(-2px); }
+}
+
+.pbm-ring-layer {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.pbm-fruit-node {
+  position: absolute;
+  width: 27px;
+  height: 27px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 38% 32%, #475569, #1e1b4b 72%);
+  border: 1.5px solid rgba(254, 240, 138, 0.48);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.6);
+  transition: transform 0.06s ease, box-shadow 0.06s ease;
+  z-index: 2;
+}
+
+.pbm-fruit-node .fi { font-size: 10.5px; line-height: 1; }
+.pbm-fruit-node .fl { font-size: 5.8px; font-weight: 900; color: #fde68a; line-height: 1; margin-top: 1px; }
+
+.pbm-fruit-node.active {
+  transform: translate(-50%, -50%) scale(1.2);
+  border-color: #ffffff;
+  background: radial-gradient(circle at 35% 30%, #fef08a, #f97316 65%, #dc2626);
+  box-shadow: 0 0 12px #fde047, 0 0 20px rgba(244, 63, 94, 0.85);
+  z-index: 4;
+}
+
+.pbm-fruit-node.trail {
+  border-color: #f9a8d4;
+  background: radial-gradient(circle at 35% 30%, #f472b6, #7e22ce 75%);
+  box-shadow: 0 0 7px rgba(244, 114, 182, 0.7);
+}
+
+.pbm-fruit-node.won {
+  animation: pbm-won-pulse 0.22s ease-in-out infinite alternate;
+  border-color: #fff;
+  background: radial-gradient(circle at 35% 30%, #ffffff, #fde047 45%, #ec4899);
+  box-shadow: 0 0 16px #fde047, 0 0 24px #22d3ee;
+  z-index: 5;
+}
+
+@keyframes pbm-won-pulse {
+  from { transform: translate(-50%, -50%) scale(1.16); }
+  to { transform: translate(-50%, -50%) scale(1.28); }
+}
+
+/* 內圈黑框（瑪莉 / 倍率 / 禮品 / 自動轉進度條 / 紅色 7 段 LED） */
+.pbm-center-panel {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 68%;
+  height: 58%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 6px 2px;
+  border-radius: 10px;
+  background: rgba(10, 5, 22, 0.9);
+  border: 1px solid rgba(245, 197, 66, 0.48);
+  box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.75);
+  z-index: 2;
+}
+
+.pbm-bulb-row-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+
+.pbm-bulbs-inline {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.pbm-bulb-label {
+  font-size: 7.5px;
+  font-weight: 800;
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+
+.pbm-bulb {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: #1f2937;
+}
+
+.pbm-bulb.green.on { background: radial-gradient(circle at 35% 30%, #fef08a, #22c55e 70%); box-shadow: 0 0 6px #4ade80; }
+.pbm-bulb.red.on { background: radial-gradient(circle at 35% 30%, #fecaca, #ef4444 70%); box-shadow: 0 0 6px #f87171; }
+.pbm-bulb.purple.on { background: radial-gradient(circle at 35% 30%, #f5d0fe, #a855f7 70%); box-shadow: 0 0 6px #c084fc; }
+
+.pbm-center-mid {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.pbm-matrix-col {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.pbm-matrix-dots { display: flex; gap: 2.5px; }
+
+/* 自動轉進度條 */
+.pbm-auto-meter {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pbm-meter-txt {
+  font-size: 7.5px;
+  font-weight: 800;
+  color: #bae6fd;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.pbm-meter-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.pbm-meter-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #38bdf8, #a855f7, #fde047);
+  transition: width 0.2s ease;
+}
+
+.pbm-status-banner {
+  font-size: 8.5px;
+  font-weight: 900;
+  color: #fef08a;
+  text-align: center;
+  min-height: 11px;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* 紅色 7 段 LED 數位計數器 */
+.pbm-led-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1.25fr 0.9fr;
+  gap: 4px;
+}
+
+.pbm-led-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: #060306;
+  border: 1px solid #450a0a;
+  box-shadow: inset 0 0 6px rgba(239, 68, 68, 0.28);
+}
+
+.pbm-led-tag { font-size: 7.5px; font-weight: 800; color: #9ca3af; }
+
+.pbm-led-val {
+  font-family: 'Courier New', ui-monospace, monospace;
+  font-size: 13px;
+  font-weight: 900;
+  color: #ff2e4c;
+  text-shadow: 0 0 7px rgba(255, 46, 76, 0.9);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.08;
+}
+
+.pbm-led-val.balls {
+  color: #fbbf24;
+  text-shadow: 0 0 7px rgba(251, 191, 36, 0.85);
+}
+
+/* ----- Tier 3: 下層滿寬 2.5D 彈珠釘盤 Canvas (目標 48% ~ 54%) ----- */
+.pbm-board-wrap {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  border-radius: 11px;
+  overflow: hidden;
+  background: #061826;
+  border: 1.5px solid rgba(56, 189, 248, 0.5);
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.7);
+}
+
+.pbm-board-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.pbm-board-hint {
+  position: absolute;
+  left: 8px;
+  top: 6px;
+  font-size: 9px;
+  font-weight: 800;
+  color: #e0f2fe;
+  background: rgba(2, 6, 23, 0.74);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 999px;
+  padding: 2px 8px;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+
+.pbm-board-hint.fade { opacity: 0; }
+
+/* ----- Tier 4: 緊湊木紋前操作台 ＋ 彈簧拉桿 (高度縮小約 25%) ----- */
+.pbm-console {
+  position: relative;
+  flex-shrink: 0;
+  height: 82px;
+  border-radius: 10px;
+  padding: 3px 5px 4px;
+  display: grid;
+  grid-template-columns: 1fr 64px;
+  gap: 5px;
+  background: linear-gradient(180deg, #5a2216 0%, #3a120d 55%, #230908 100%);
+  border: 1.5px solid #d97706;
+  box-shadow: inset 0 2px 4px rgba(254, 240, 138, 0.22), 0 3px 8px rgba(0, 0, 0, 0.6);
+}
+
+.pbm-console-btns {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 3px;
+  min-width: 0;
+}
+
+.pbm-pad-row { display: grid; gap: 4px; }
+.pbm-pad-row.top { grid-template-columns: 1.15fr 0.85fr; }
+.pbm-pad-row.bottom { grid-template-columns: 1.25fr 0.85fr 0.85fr; }
+
+/* 緊湊實體鍵（縮減高度約 25%，文字俐落好點） */
+.pbm-pad {
+  height: 35px;
+  border-radius: 9px;
+  border: 1.5px solid rgba(255, 255, 255, 0.3);
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.04;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.26), 0 2px 0 rgba(0, 0, 0, 0.45);
+  transition: transform 0.08s ease, filter 0.12s ease;
+}
+
+.pbm-pad:active { transform: translateY(1.5px); }
+.pbm-pad small { font-size: 7.5px; font-weight: 700; opacity: 0.9; }
+
+.pbm-pad.red { background: linear-gradient(180deg, #ef4444 0%, #991b1b 100%); border-color: #fca5a5; }
+.pbm-pad.amber { background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%); border-color: #fde68a; color: #1f1102; }
+.pbm-pad.silver { background: linear-gradient(180deg, #e2e8f0 0%, #64748b 100%); border-color: #f8fafc; color: #0f172a; }
+.pbm-pad.silver.ready-mary {
+  background: linear-gradient(180deg, #fef08a 0%, #ec4899 100%);
+  border-color: #fff;
+  color: #fff;
+  box-shadow: 0 0 10px rgba(236, 72, 153, 0.8), 0 2px 0 rgba(0, 0, 0, 0.45);
+  animation: pbm-mary-ready 0.5s ease-in-out infinite alternate;
+}
+.pbm-pad.slate { background: linear-gradient(180deg, #334155 0%, #0f172a 100%); border-color: rgba(148, 163, 184, 0.55); }
+.pbm-pad.auto-on {
+  background: linear-gradient(180deg, #10b981 0%, #047857 100%);
+  border-color: #a7f3d0;
+  box-shadow: 0 0 9px rgba(16, 185, 129, 0.65), 0 2px 0 rgba(0, 0, 0, 0.45);
+}
+.pbm-pad.disabled { opacity: 0.52; filter: grayscale(0.45); pointer-events: none; }
+
+@keyframes pbm-mary-ready {
+  from { filter: brightness(1); }
+  to { filter: brightness(1.26); }
+}
+
+/* 右側緊湊金屬彈簧拉桿 */
+.pbm-plunger-zone {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 9px;
+  padding: 2px 3px;
+  background: linear-gradient(180deg, #1c1917, #0c0a09);
+  border: 1.5px solid #f59e0b;
+  touch-action: none;
+  cursor: grab;
+  overflow: hidden;
+}
+
+.pbm-plunger-zone:active { cursor: grabbing; }
+.pbm-plunger-label { font-size: 8px; font-weight: 900; color: #fde047; line-height: 1; pointer-events: none; }
+
+.pbm-plunger-track {
+  position: relative;
+  width: 100%;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.pbm-power-bar {
+  width: 7px;
+  height: 38px;
+  border-radius: 999px;
+  background: #1f2937;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+}
+
+.pbm-power-fill {
+  width: 100%;
+  height: 0%;
+  background: linear-gradient(0deg, #22c55e 0%, #facc15 55%, #ef4444 100%);
+  transition: height 0.04s linear;
+}
+
+.pbm-knob-shaft {
+  position: relative;
+  width: 32px;
+  height: 44px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.pbm-shaft-rod {
+  position: absolute;
+  top: 12px;
+  bottom: 0;
+  width: 7px;
+  border-radius: 4px;
+  background: repeating-linear-gradient(180deg, #cbd5e1 0px, #cbd5e1 3px, #475569 3px, #475569 6px);
+}
+
+.pbm-knob-head {
+  position: relative;
+  z-index: 2;
+  width: 32px;
+  height: 20px;
+  border-radius: 7px 7px 4px 4px;
+  background: linear-gradient(180deg, #f87171 0%, #dc2626 60%, #7f1d1d 100%);
+  border: 1.5px solid #fef08a;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.65), inset 0 2px 3px rgba(255, 255, 255, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 8.5px;
+  font-weight: 900;
+  color: #fff;
+  transition: transform 0.06s linear;
+}
+
+.pbm-plunger-zone.pulling .pbm-knob-head { transition: none; }
+.pbm-plunger-power-txt { font-size: 7.5px; font-weight: 900; color: #cbd5e1; line-height: 1; pointer-events: none; }
+
+.pbm-exit-glow {
+  position: absolute;
+  left: 50%;
+  bottom: 1px;
+  transform: translateX(-50%);
+  width: 64px;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(239, 68, 68, 0.2), #ef4444, rgba(239, 68, 68, 0.2));
+  box-shadow: 0 0 6px rgba(239, 68, 68, 0.8);
+  pointer-events: none;
+}

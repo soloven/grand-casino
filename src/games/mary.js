@@ -1,0 +1,491 @@
+import { wallet } from '../core/wallet.js';
+import { audio } from '../core/audio.js';
+import { fx } from '../core/fx.js';
+import { pachinkoFX } from '../core/pachinkoFX.js';
+import { lcdStage } from '../core/lcdStage.js';
+import { createTimers, fmt, showToast } from '../core/ui.js';
+
+const BET_UNIT = 100;
+
+// 8 種可押注圖案（4x2 鍵盤）
+const BET_ITEMS = [
+  { id: 'bar', name: 'BAR', icon: '🎰', mult: 100, label: '100/50x' },
+  { id: '77', name: '77', icon: '7️⃣', mult: 40, label: '40x' },
+  { id: 'star', name: '雙星', icon: '⭐', mult: 30, label: '30x' },
+  { id: 'melon', name: '西瓜', icon: '🍉', mult: 20, label: '20x' },
+  { id: 'bell', name: '鈴鐺', icon: '🔔', mult: 15, label: '15x' },
+  { id: 'mango', name: '芒果', icon: '🥭', mult: 10, label: '10x' },
+  { id: 'orange', name: '橘子', icon: '🍊', mult: 10, label: '10x' },
+  { id: 'apple', name: '蘋果', icon: '🍎', mult: 5, label: '5x' }
+];
+
+// 7x7 外圈 24 格順時針座標 (row, col) 1-based
+const RING_COORDS = [
+  [1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7],
+  [2, 7], [3, 7], [4, 7], [5, 7], [6, 7],
+  [7, 7], [7, 6], [7, 5], [7, 4], [7, 3], [7, 2], [7, 1],
+  [6, 1], [5, 1], [4, 1], [3, 1], [2, 1]
+];
+
+// 24 格內容（左右兩格 index 9 與 21 為 LUCK）
+const CELLS = [
+  { id: 'orange', icon: '🍊', mult: 10 },
+  { id: 'bell', icon: '🔔', mult: 15 },
+  { id: 'bar', icon: 'BAR', mult: 50, special: 'bar' },
+  { id: 'bar', icon: '👑', mult: 100, special: 'bar' },
+  { id: 'apple', icon: '🍎', mult: 5 },
+  { id: 'apple', icon: '🍎', mult: 3 },
+  { id: 'mango', icon: '🥭', mult: 10 },
+  { id: 'melon', icon: '🍉', mult: 20 },
+  { id: 'melon', icon: '🍉', mult: 3 },
+  { id: 'luck', icon: '🍀', mult: 0, label: 'LUCK', special: 'luck' },
+  { id: 'apple', icon: '🍎', mult: 5 },
+  { id: 'orange', icon: '🍊', mult: 3 },
+  { id: 'orange', icon: '🍊', mult: 10 },
+  { id: 'bell', icon: '🔔', mult: 15 },
+  { id: '77', icon: '7️⃣', mult: 40 },
+  { id: '77', icon: '7️⃣', mult: 3 },
+  { id: 'apple', icon: '🍎', mult: 5 },
+  { id: 'mango', icon: '🥭', mult: 3 },
+  { id: 'mango', icon: '🥭', mult: 10 },
+  { id: 'star', icon: '⭐', mult: 30 },
+  { id: 'star', icon: '⭐', mult: 3 },
+  { id: 'luck', icon: '🍀', mult: 0, label: 'LUCK', special: 'luck' },
+  { id: 'apple', icon: '🍎', mult: 5 },
+  { id: 'bell', icon: '🔔', mult: 3 }
+];
+
+let timers = null;
+let containerRef = null;
+let mountToken = 0;
+let state = {
+  bets: Object.fromEntries(BET_ITEMS.map((i) => [i.id, 0])),
+  lastBets: Object.fromEntries(BET_ITEMS.map((i) => [i.id, 0])),
+  activeIdx: 0,
+  bonusHits: new Set(),
+  spinning: false,
+  winPool: 0,
+  hiloNumber: '--',
+  hiloStreak: 0,
+  hiloBusy: false,
+  message: '押注水果後按 ▶️ 開始跑燈！'
+};
+
+function totalBetAmount(bets = state.bets) {
+  return Object.values(bets).reduce((sum, n) => sum + n, 0) * BET_UNIT;
+}
+
+function collectWin() {
+  if (state.winPool <= 0) return;
+  const gain = state.winPool;
+  state.winPool = 0;
+  state.hiloStreak = 0;
+  pachinkoFX.clearAura();
+  wallet.credit(gain);
+  audio.win();
+  fx.coinBurst(16);
+  showToast(`已收取 +${fmt(gain)} 籌碼進錢包！`, 'win');
+  state.message = `💰 已入袋 +${fmt(gain)}！歡迎再戰。`;
+  render();
+}
+
+function render() {
+  if (!containerRef) return;
+  const credit = wallet.getBalance();
+  const canGamble = state.winPool > 0 && !state.spinning && !state.hiloBusy;
+  const locked = state.spinning || state.hiloBusy;
+
+  const cellsHtml = CELLS.map((cell, idx) => {
+    const [r, c] = RING_COORDS[idx];
+    const cls = [
+      'mary-cell',
+      cell.special || '',
+      state.activeIdx === idx ? 'active' : '',
+      state.bonusHits.has(idx) ? 'bonus-hit' : ''
+    ].filter(Boolean).join(' ');
+    const multText = cell.special === 'luck' ? 'LUCK' : `${cell.mult}x`;
+    const iconStyle = cell.icon === 'BAR' ? 'font-size:10px;font-weight:900;color:#ffe99c;' : '';
+    return `
+      <div class="${cls}" data-idx="${idx}" style="grid-row:${r};grid-column:${c};">
+        <span class="mary-cell-icon" style="${iconStyle}">${cell.icon}</span>
+        <span class="mary-cell-mult">${multText}</span>
+      </div>
+    `;
+  }).join('');
+
+  containerRef.innerHTML = `
+    <div class="game-screen mary-screen">
+      <div class="mary-board" id="mary-board">
+        ${cellsHtml}
+        <div class="mary-center">
+          <div class="mary-led-row">
+            <div class="mary-led-box">
+              <div class="mary-led-label">WIN 獎金</div>
+              <div class="mary-led-num ${state.winPool > 0 ? 'blink' : ''}">${fmt(state.winPool)}</div>
+            </div>
+            <div class="mary-led-box">
+              <div class="mary-led-label">CREDIT 籌碼</div>
+              <div class="mary-led-num">${fmt(credit)}</div>
+            </div>
+          </div>
+
+          <div class="mary-hilo-display">
+            <div class="mary-led-label">比倍開獎號碼 (1–13)</div>
+            <div class="mary-hilo-num" id="mary-hilo-num">${state.hiloNumber}</div>
+          </div>
+
+          <div class="mary-center-msg">${state.message}</div>
+        </div>
+      </div>
+
+      ${canGamble ? `
+        <div class="mary-gamble-bar">
+          <button type="button" class="btn-dark" id="mary-lo-btn">🎲 猜小(1-6)</button>
+          <button type="button" class="btn-gold" id="mary-collect-btn">💰 得分 +${fmt(state.winPool)}</button>
+          <button type="button" class="btn-crimson" id="mary-hi-btn">🎲 猜大(8-13)</button>
+        </div>
+      ` : ''}
+
+      <div class="mary-keypad">
+        ${BET_ITEMS.map((item) => {
+          const units = state.bets[item.id] || 0;
+          return `
+            <button type="button" class="mary-bet-btn ${units > 0 ? 'has-bet' : ''}" data-item="${item.id}" ${locked ? 'disabled' : ''}>
+              ${units > 0 ? `<span class="mary-bet-val">${units}</span>` : ''}
+              <span class="mary-bet-icon">${item.icon}</span>
+              <span class="mary-bet-meta">${item.name} ${item.label}</span>
+            </button>
+          `;
+        }).join('')}
+      </div>
+
+      <div class="mary-actions">
+        <button type="button" class="btn-dark" id="mary-repeat-btn" ${locked ? 'disabled' : ''}>🔁 續押</button>
+        <button type="button" class="btn-dark" id="mary-all-btn" ${locked ? 'disabled' : ''}>➕ 全+1</button>
+        <button type="button" class="btn-dark" id="mary-clear-btn" ${locked ? 'disabled' : ''}>🧹 清除</button>
+        <button type="button" class="btn-gold" id="mary-start-btn" ${locked ? 'disabled' : ''}>▶️ 開始 (${fmt(totalBetAmount())})</button>
+      </div>
+    </div>
+  `;
+
+  bindEvents();
+}
+
+function bindEvents() {
+  if (!containerRef) return;
+
+  containerRef.querySelectorAll('.mary-bet-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (state.spinning || state.hiloBusy) return;
+      if (state.winPool > 0) collectWin();
+      const id = btn.dataset.item;
+      const currentTotal = totalBetAmount();
+      if (currentTotal + BET_UNIT > wallet.getBalance()) {
+        showToast('籌碼不足以繼續加押！', 'error');
+        audio.lose();
+        return;
+      }
+      state.bets[id] = Math.min(99, (state.bets[id] || 0) + 1);
+      audio.chip();
+      render();
+    });
+  });
+
+  containerRef.querySelector('#mary-repeat-btn')?.addEventListener('click', () => {
+    if (state.spinning || state.hiloBusy) return;
+    if (state.winPool > 0) collectWin();
+    const lastTotal = totalBetAmount(state.lastBets);
+    if (lastTotal <= 0) {
+      showToast('尚無上一局押注紀錄！', 'info');
+      return;
+    }
+    if (lastTotal > wallet.getBalance()) {
+      showToast('籌碼不足以續押！', 'error');
+      audio.lose();
+      return;
+    }
+    state.bets = { ...state.lastBets };
+    audio.chip();
+    render();
+  });
+
+  containerRef.querySelector('#mary-all-btn')?.addEventListener('click', () => {
+    if (state.spinning || state.hiloBusy) return;
+    if (state.winPool > 0) collectWin();
+    const needed = totalBetAmount() + BET_ITEMS.length * BET_UNIT;
+    if (needed > wallet.getBalance()) {
+      showToast('籌碼不足以全押 +1！', 'error');
+      audio.lose();
+      return;
+    }
+    for (const item of BET_ITEMS) {
+      state.bets[item.id] = Math.min(99, (state.bets[item.id] || 0) + 1);
+    }
+    audio.chip();
+    render();
+  });
+
+  containerRef.querySelector('#mary-clear-btn')?.addEventListener('click', () => {
+    if (state.spinning || state.hiloBusy) return;
+    state.bets = Object.fromEntries(BET_ITEMS.map((i) => [i.id, 0]));
+    audio.btn();
+    render();
+  });
+
+  containerRef.querySelector('#mary-start-btn')?.addEventListener('click', () => {
+    if (state.spinning || state.hiloBusy) return;
+    if (state.winPool > 0) collectWin();
+    startSpin();
+  });
+
+  containerRef.querySelector('#mary-collect-btn')?.addEventListener('click', collectWin);
+  containerRef.querySelector('#mary-lo-btn')?.addEventListener('click', () => playHiLo('lo'));
+  containerRef.querySelector('#mary-hi-btn')?.addEventListener('click', () => playHiLo('hi'));
+}
+
+function updateActiveVisual(idx) {
+  if (!containerRef) return;
+  containerRef.querySelectorAll('.mary-cell.active').forEach((el) => el.classList.remove('active'));
+  const target = containerRef.querySelector(`.mary-cell[data-idx="${idx}"]`);
+  target?.classList.add('active');
+}
+
+function startSpin() {
+  const betSum = totalBetAmount();
+  if (betSum <= 0) {
+    showToast('請先點擊水果鍵盤押注！', 'info');
+    return;
+  }
+  if (!wallet.debit(betSum)) {
+    showToast('籌碼不足！餘額低於 500 可領取救濟金。', 'error');
+    audio.lose();
+    return;
+  }
+
+  state.lastBets = { ...state.bets };
+  state.spinning = true;
+  state.bonusHits = new Set();
+  state.hiloNumber = '--';
+  state.hiloStreak = 0;
+  state.message = '跑燈加速衝刺中...';
+  audio.btn();
+  render();
+
+  const targetIdx = Math.floor(Math.random() * 24);
+  const fullLaps = 2 + Math.floor(Math.random() * 2);
+  const totalSteps = fullLaps * 24 + ((targetIdx - state.activeIdx + 24) % 24);
+  let step = 0;
+
+  const advance = () => {
+    if (!containerRef) return;
+    step += 1;
+    state.activeIdx = (state.activeIdx + 1) % 24;
+    updateActiveVisual(state.activeIdx);
+    audio.maryTick(step);
+
+    if (step >= totalSteps) {
+      handleLanding(state.activeIdx);
+      return;
+    }
+
+    const remain = totalSteps - step;
+    let delay = 48;
+    if (remain <= 3) delay = 260;
+    else if (remain <= 6) delay = 160;
+    else if (remain <= 10) delay = 98;
+    else if (step <= 4) delay = 110;
+    timers.setTimeout(advance, delay);
+  };
+
+  timers.setTimeout(advance, 80);
+}
+
+function calcCellPayout(idx) {
+  const cell = CELLS[idx];
+  if (cell.special === 'luck') return 0;
+  const units = state.bets[cell.id] || 0;
+  return units * BET_UNIT * cell.mult;
+}
+
+async function handleLanding(idx) {
+  const cell = CELLS[idx];
+  const myToken = mountToken;
+
+  if (cell.special === 'luck') {
+    const isTrain = Math.random() < 0.45;
+    pachinkoFX.setAura('red', 2600);
+    await lcdStage.showPopup({
+      state: isTrain ? 'fever' : 'reach',
+      title: isTrain ? '開火車!' : 'LUCK!',
+      subtitle: isTrain ? '🚂 三連燈激熱發動!!' : '🍀 幸運送燈演出中!!',
+      duration: 1200
+    });
+    if (!containerRef || myToken !== mountToken) return;
+    const cRes = await pachinkoFX.playCutin({
+      text: isTrain ? '🚂 激熱・開火車!!' : '🔥 激熱 GEKIATSU!!',
+      sub: 'LUCK 幸運連鎖燈啟動！',
+      tier: 'red',
+      imageKey: 'gekiatsu',
+      pato: true
+    });
+    if (cRes.aborted || !containerRef || myToken !== mountToken) return;
+
+    audio.kyuin();
+    const yRes = await pachinkoFX.playYakumono({
+      title: isTrain ? '開火車三連燈!!' : '幸運送燈!!',
+      subtitle: '帕托燈激熱連鎖大放送',
+      tier: 'gold'
+    });
+    if (yRes.aborted || !containerRef || myToken !== mountToken) return;
+
+    audio.maryLuck();
+    if (isTrain) {
+      const start = Math.floor(Math.random() * 24);
+      const hitIndices = [start, (start + 1) % 24, (start + 2) % 24].filter((i) => CELLS[i].special !== 'luck');
+      state.message = '🚂 LUCK 觸發！開火車三連燈！';
+      showToast('🚂 開火車三連燈！', 'gold');
+      hitIndices.forEach((h) => state.bonusHits.add(h));
+      let won = 0;
+      hitIndices.forEach((h) => { won += calcCellPayout(h); });
+      state.spinning = false;
+      fx.goldenRain(42);
+      finishWin(won, `🚂 火車三連燈中 ${fmt(won)}！`);
+    } else {
+      const extraCount = 2 + Math.floor(Math.random() * 2); // 2~3 顆燈
+      const pool = CELLS.map((_, i) => i).filter((i) => CELLS[i].special !== 'luck');
+      const picks = [];
+      while (picks.length < extraCount && pool.length) {
+        const r = Math.floor(Math.random() * pool.length);
+        picks.push(pool.splice(r, 1)[0]);
+      }
+      state.message = `🍀 LUCK 送你 ${extraCount} 顆幸運燈！`;
+      showToast(`🍀 送 ${extraCount} 顆燈！`, 'gold');
+      let won = 0;
+      picks.forEach((p) => {
+        state.bonusHits.add(p);
+        won += calcCellPayout(p);
+      });
+      state.spinning = false;
+      fx.goldenRain(36);
+      finishWin(won, `🍀 幸運送燈中 ${fmt(won)}！`);
+    }
+    return;
+  }
+
+  state.spinning = false;
+  const won = calcCellPayout(idx);
+  finishWin(won, won > 0 ? `🎉 停中 ${cell.icon} ${cell.mult}x！WIN ${fmt(won)}` : `停中 ${cell.icon}，沒押到真可惜！`);
+}
+
+function finishWin(won, msg) {
+  if (won > 0) {
+    state.winPool = won;
+    state.message = `${msg}（可猜大小 ×2 或按得分）`;
+    if (won >= 3000) {
+      audio.bigWin();
+      fx.showBigWin('JACKPOT!', won);
+    } else {
+      audio.win();
+      fx.coinBurst(18);
+    }
+  } else {
+    state.message = msg;
+    audio.lose();
+  }
+  render();
+}
+
+async function playHiLo(choice) {
+  if (state.winPool <= 0 || state.spinning || state.hiloBusy) return;
+  const myToken = mountToken;
+  state.hiloBusy = true;
+
+  if (state.hiloStreak >= 2) {
+    pachinkoFX.setAura('rainbow', 2600);
+    const pRes = await pachinkoFX.promptPush({
+      label: '一擊翻倍!!',
+      sub: `比倍已連贏 ${state.hiloStreak} 次・彩虹獎金再 ×2！`,
+      tier: 'rainbow',
+      timeoutMs: 3000
+    });
+    if (pRes.aborted || !containerRef || myToken !== mountToken) {
+      state.hiloBusy = false;
+      return;
+    }
+  } else {
+    audio.btn();
+  }
+  render();
+
+  let ticks = 0;
+  const spinNum = () => {
+    if (!containerRef || myToken !== mountToken) return;
+    ticks += 1;
+    const temp = 1 + Math.floor(Math.random() * 13);
+    const numEl = containerRef.querySelector('#mary-hilo-num');
+    if (numEl) numEl.textContent = String(temp).padStart(2, '0');
+    audio.maryTick(ticks);
+
+    if (ticks < 10) {
+      timers.setTimeout(spinNum, 65);
+      return;
+    }
+
+    const result = 1 + Math.floor(Math.random() * 13);
+    state.hiloNumber = String(result).padStart(2, '0');
+    state.hiloBusy = false;
+
+    const isWin = (choice === 'lo' && result >= 1 && result <= 6) ||
+                  (choice === 'hi' && result >= 8 && result <= 13);
+
+    if (isWin) {
+      state.winPool *= 2;
+      state.hiloStreak += 1;
+      if (state.hiloStreak >= 2) {
+        pachinkoFX.setAura('rainbow', 2200);
+        audio.kyuin();
+        audio.coinCascade(1200);
+        fx.goldenRain(40);
+      } else {
+        audio.bigWin();
+        fx.coinBurst(22);
+      }
+      state.message = `開出 ${result}！連贏 ${state.hiloStreak} 次，獎金翻倍為 ${fmt(state.winPool)}！`;
+      showToast(`比倍成功！獎金 ×2 → ${fmt(state.winPool)}`, 'gold');
+    } else {
+      state.winPool = 0;
+      state.hiloStreak = 0;
+      pachinkoFX.clearAura();
+      audio.lose();
+      state.message = result === 7 ? '開出幸運 7（莊家通殺），獎金歸零！' : `開出 ${result}！猜錯了，獎金歸零。`;
+      showToast(result === 7 ? '開 7 通殺！比倍歸零' : '比倍失敗！', 'error');
+    }
+    render();
+  };
+
+  spinNum();
+}
+
+export function mount(container) {
+  containerRef = container;
+  mountToken += 1;
+  timers = createTimers();
+  state.spinning = false;
+  state.hiloBusy = false;
+  render();
+}
+
+export function unmount() {
+  mountToken += 1;
+  if (state.winPool > 0) {
+    wallet.credit(state.winPool);
+    state.winPool = 0;
+  }
+  state.hiloStreak = 0;
+  state.spinning = false;
+  state.hiloBusy = false;
+  pachinkoFX.clearAll();
+  timers?.clearAll();
+  timers = null;
+  containerRef = null;
+}

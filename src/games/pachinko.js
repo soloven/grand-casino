@@ -1,0 +1,935 @@
+import { wallet } from '../core/wallet.js';
+import { audio } from '../core/audio.js';
+import { fx } from '../core/fx.js';
+import { pachinkoFX } from '../core/pachinkoFX.js';
+import { lcdStage } from '../core/lcdStage.js';
+import { createTimers, fmt, showToast } from '../core/ui.js';
+
+import {
+  RATES,
+  SPECS,
+  HOLD_TIERS,
+  loadIcState,
+  saveIcState,
+  computePrizes
+} from './pachinko/specs.js';
+import { createPachinkoBoard } from './pachinko/physics.js';
+
+const MAX_HOLDS = 4;
+
+let ic = loadIcState();
+let timers = null;
+let containerRef = null;
+let mountToken = 0;
+let walletUnsub = null;
+let boardCtrl = null;
+let lcdCtrl = null;
+
+// Runtime machine state
+let view = 'select'; // 'select' | 'machine'
+let firing = false;
+let stopHit = false; // ⏸️ 止打（保留滿 4 顆時暫停發射）
+let autoPlay = false;
+let power = 64;      // 20..100 (>=68 為右打；64 為最佳左打甜點區)
+let fireTimer = 0;
+
+let holds = [];      // [{ tier, win }]
+let spinning = false;
+let digits = [7, 7, 7];
+let digitsRolling = [false, false, false];
+let dramaText = '';
+let ykState = '';    // '' | 'reach' | 'open'
+
+let rushMode = false;
+let rushLeft = 0;
+let bonusStreak = 0;
+let bonusActive = false;
+
+let pushActive = false;
+let pushResolver = null;
+let pushTimer = 0;
+
+// 2-step Prize Counter -> TUC Exchange modal
+let exchangeModal = null; // null | { step: 'prize'|'tuc', info }
+
+function activeSpec() {
+  return SPECS[ic.specId] || SPECS.sweet;
+}
+
+function currentDenom() {
+  const sp = activeSpec();
+  if (sp.id === 'burst') return ic.burstDenom === 319 ? 319 : 99;
+  return sp.denom;
+}
+
+function saveIc() {
+  saveIcState(ic);
+}
+
+function digitClass(n, idx) {
+  const base = n === 7 ? 'seven' : n % 2 === 1 ? 'odd' : 'even';
+  return `pko-digit ${base} ${digitsRolling[idx] ? 'rolling' : ''}`;
+}
+
+function lendBalls(count = 125) {
+  const cost = count * ic.rate;
+  if (!wallet.debit(cost, false)) {
+    showToast(`籌碼不足！貸球 ${count} 顆需要 ${fmt(cost)} 籌碼`, 'error');
+    audio.lose();
+    return false;
+  }
+  ic.balls += count;
+  saveIc();
+  audio.chip();
+  showToast(`已貸球 +${count} 顆鋼珠（扣除 ${fmt(cost)} 籌碼）`, 'gold');
+  updateBallHud();
+  return true;
+}
+
+function settleImmediately() {
+  if (ic.balls <= 0) {
+    showToast('IC 卡目前沒有鋼珠可結算！', 'info');
+    return;
+  }
+  const info = computePrizes(ic.balls, ic.rate);
+  exchangeModal = { step: 'prize', info };
+  renderModalLayer();
+}
+
+function completeTucExchange(silent = false) {
+  if (!exchangeModal) return;
+  const { info } = exchangeModal;
+  wallet.credit(info.totalChips, false);
+  if (info.snack && !ic.snacks.some((s) => s.id === info.snack.id)) {
+    ic.snacks.unshift(info.snack);
+    ic.snacks = ic.snacks.slice(0, 12);
+  }
+  ic.balls = 0;
+  saveIc();
+  exchangeModal = null;
+  stopAllFiring();
+  rushMode = false;
+  rushLeft = 0;
+  bonusStreak = 0;
+  bonusActive = false;
+  holds = [];
+  pachinkoFX.setFeverMode(false);
+  audio.cashRegister();
+  fx.coinBurst(24);
+  if (!silent) {
+    showToast(`💰 TUC 換金完成！+${fmt(info.totalChips)} 籌碼已匯入錢包${info.snack ? ` · 獲得 ${info.snack.icon}${info.snack.name}` : ''}`, 'gold');
+  }
+  updateBallHud();
+  renderModalLayer();
+  if (view === 'select') render();
+}
+
+function stopAllFiring() {
+  firing = false;
+  autoPlay = false;
+  if (fireTimer) {
+    timers?.clearTimeout(fireTimer);
+    fireTimer = 0;
+  }
+  updateConsoleUI();
+}
+
+function updateBallHud() {
+  const pill = containerRef?.querySelector('#pko-ball-pill');
+  if (pill) {
+    pill.textContent = `⚪ ${fmt(ic.balls)} 球`;
+  }
+}
+
+function updateDigitsUI() {
+  if (!containerRef) return;
+  for (let i = 0; i < 3; i += 1) {
+    const el = containerRef.querySelector(`.pko-digit[data-d="${i}"]`);
+    if (!el) continue;
+    el.textContent = String(digits[i]);
+    el.className = digitClass(digits[i], i);
+  }
+  const dramaEl = containerRef.querySelector('#pko-drama-banner');
+  if (dramaEl) {
+    dramaEl.textContent = dramaText;
+    dramaEl.classList.toggle('hidden', !dramaText);
+  }
+}
+
+function updateHoldsUI() {
+  if (!containerRef) return;
+  for (let i = 0; i < MAX_HOLDS; i += 1) {
+    const el = containerRef.querySelector(`.pko-hold-orb[data-h="${i}"]`);
+    if (!el) continue;
+    const h = holds[i];
+    el.className = h ? `pko-hold-orb lit-${h.tier.id}` : 'pko-hold-orb';
+  }
+  const stopBtn = containerRef.querySelector('#pko-stop-btn');
+  if (stopBtn) {
+    stopBtn.classList.toggle('btn-stop-warn', holds.length >= MAX_HOLDS && !stopHit && !rushMode);
+  }
+}
+
+function updateYakumonoUI() {
+  const yk = containerRef?.querySelector('#pko-yakumono');
+  if (!yk) return;
+  yk.className = `pko-yakumono ${ykState}`.trim();
+  const core = yk.querySelector('.pko-yk-core');
+  if (core) {
+    core.textContent = bonusStreak > 0 && (rushMode || bonusActive)
+      ? `🔥 BONUS ×${String(bonusStreak).padStart(2, '0')} · 確變中`
+      : rushMode
+        ? `⚡ RUSH 剩餘 ${rushLeft} 轉`
+        : '🥟 黃金元寶餃子機關';
+  }
+}
+
+function updateConsoleUI() {
+  if (!containerRef) return;
+  const stopBtn = containerRef.querySelector('#pko-stop-btn');
+  const autoBtn = containerRef.querySelector('#pko-auto-btn');
+  const sideBtn = containerRef.querySelector('#pko-side-btn');
+  const firePad = containerRef.querySelector('#pko-fire-pad');
+  const pushBtn = containerRef.querySelector('#pko-push-btn');
+  const rightHint = containerRef.querySelector('#pko-right-hint');
+  const slider = containerRef.querySelector('#pko-power-slider');
+
+  if (stopBtn) stopBtn.textContent = stopHit ? '▶️ 解除止打' : '⏸️ 止打';
+  if (autoBtn) {
+    autoBtn.textContent = autoPlay ? '⏹ 停止自動' : '⚡ 自動打';
+    autoBtn.classList.toggle('btn-crimson', autoPlay);
+    autoBtn.classList.toggle('btn-dark', !autoPlay);
+  }
+  const isRight = power >= 68;
+  if (sideBtn) {
+    sideBtn.textContent = isRight ? '👉 右打中' : '👈 左打中';
+    sideBtn.classList.toggle('btn-right-alert', rushMode && !isRight);
+  }
+  if (rightHint) {
+    rightHint.classList.toggle('hidden', !(rushMode && !isRight));
+  }
+  if (slider) slider.value = String(power);
+  if (firePad) {
+    firePad.classList.toggle('firing', firing || autoPlay);
+    firePad.textContent = stopHit
+      ? '⏸️ 止打暫停中'
+      : autoPlay
+        ? (isRight ? '⚡ 右打自動發射中' : '⚡ 自動發射中')
+        : '🎯 按住發射鋼珠';
+  }
+  if (pushBtn) {
+    pushBtn.classList.toggle('hot', pushActive);
+    pushBtn.innerHTML = pushActive
+      ? '<span>PUSH!</span><small>🔥 快按！</small>'
+      : '<span>PUSH</span><small>待機</small>';
+  }
+}
+
+// ---------- Hold Orb & Spin Queue ----------
+
+function rollHoldOrb() {
+  const sp = activeSpec();
+  const denom = rushMode ? sp.rushDenom : currentDenom();
+  const win = Math.random() < 1 / denom;
+
+  // 依據是否中獎配出極具日本味的「先読み保留玉」變色期待度
+  let tier = HOLD_TIERS[0]; // white
+  const r = Math.random();
+  if (win) {
+    if (r < 0.14) tier = HOLD_TIERS[5]; // rainbow
+    else if (r < 0.42) tier = HOLD_TIERS[4]; // gold
+    else if (r < 0.78) tier = HOLD_TIERS[3]; // red
+    else tier = HOLD_TIERS[2]; // green
+  } else {
+    if (r < 0.04) tier = HOLD_TIERS[4]; // gold teaser
+    else if (r < 0.14) tier = HOLD_TIERS[3]; // red teaser
+    else if (r < 0.36) tier = HOLD_TIERS[2]; // green
+    else if (r < 0.65) tier = HOLD_TIERS[1]; // blue
+    else tier = HOLD_TIERS[0]; // white
+  }
+  return { tier, win };
+}
+
+function enqueueHold() {
+  audio.ballPocket();
+  // 始動口入賞保底賞球 +3 顆
+  ic.balls += 3;
+  saveIc();
+  updateBallHud();
+
+  if (holds.length < MAX_HOLDS) {
+    const orb = rollHoldOrb();
+    holds.push(orb);
+    if (orb.tier.id === 'rainbow' || orb.tier.id === 'gold') {
+      pachinkoFX.setAura(orb.tier.id === 'rainbow' ? 'rainbow' : 'gold', 1100);
+      audio.kyuin();
+    }
+    updateHoldsUI();
+  }
+  maybeStartNextSpin();
+}
+
+function awaitPushPress(timeoutMs = 2800) {
+  pushActive = true;
+  updateConsoleUI();
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (pressed) => {
+      if (done) return;
+      done = true;
+      pushActive = false;
+      pushResolver = null;
+      if (pushTimer) {
+        timers?.clearTimeout(pushTimer);
+        pushTimer = 0;
+      }
+      audio.pushImpact();
+      updateConsoleUI();
+      resolve(pressed);
+    };
+    pushResolver = () => finish(true);
+    pushTimer = timers.setTimeout(() => finish(false), timeoutMs);
+  });
+}
+
+async function maybeStartNextSpin() {
+  if (!containerRef || view !== 'machine' || spinning || bonusActive) return;
+  if (holds.length === 0) {
+    if (!rushMode) {
+      lcdCtrl?.setState('idle', { subtitle: '鋼珠進始動口點亮保留玉！' });
+      ykState = '';
+      updateYakumonoUI();
+    }
+    return;
+  }
+
+  const orb = holds.shift();
+  updateHoldsUI();
+  spinning = true;
+  const myToken = mountToken;
+
+  const isReach = orb.win || ['green', 'red', 'gold', 'rainbow'].includes(orb.tier.id) || Math.random() < 0.24;
+  const targetNum = orb.win
+    ? (rushMode || Math.random() < 0.65 ? 7 : [1, 3, 5, 9][Math.floor(Math.random() * 4)])
+    : 1 + Math.floor(Math.random() * 9);
+
+  if (rushMode) {
+    rushLeft = Math.max(0, rushLeft - 1);
+    updateYakumonoUI();
+  }
+
+  lcdCtrl?.setState(rushMode ? 'fever' : 'spin', {
+    subtitle: rushMode ? `⚡ 確變 RUSH 右打中（剩 ${rushLeft} 轉）` : `保留消化中（期待度：${orb.tier.label}）`
+  });
+
+  digitsRolling = [true, true, true];
+  dramaText = '';
+  updateDigitsUI();
+
+  const speed = pachinkoFX.getSpeedFactor();
+  const spinStep = () => {
+    if (!containerRef || myToken !== mountToken || !spinning) return;
+    for (let i = 0; i < 3; i += 1) {
+      if (digitsRolling[i]) digits[i] = 1 + Math.floor(Math.random() * 9);
+    }
+    updateDigitsUI();
+    if (digitsRolling.some(Boolean)) {
+      timers.setTimeout(spinStep, 60);
+    }
+  };
+  spinStep();
+
+  // 左數字停
+  await new Promise((r) => timers.setTimeout(r, Math.round((rushMode ? 240 : 420) * speed)));
+  if (!containerRef || myToken !== mountToken) return;
+  digits[0] = targetNum;
+  digitsRolling[0] = false;
+  audio.reelStop(0);
+  updateDigitsUI();
+
+  // 右數字停
+  await new Promise((r) => timers.setTimeout(r, Math.round((rushMode ? 220 : 400) * speed)));
+  if (!containerRef || myToken !== mountToken) return;
+  digits[2] = isReach ? targetNum : ((targetNum + 1 + Math.floor(Math.random() * 7)) % 9) + 1;
+  digitsRolling[2] = false;
+  audio.reelStop(2);
+  updateDigitsUI();
+
+  if (isReach) {
+    ykState = 'reach';
+    updateYakumonoUI();
+    lcdCtrl?.setState('reach', {
+      subtitle: orb.tier.id === 'rainbow' ? '🌈 彩虹確定!! 100% 必中!' : '🚨 激熱聽牌！準備決戰!'
+    });
+
+    const isHot = orb.win || ['red', 'gold', 'rainbow'].includes(orb.tier.id);
+    if (isHot && !rushMode) {
+      pachinkoFX.setAura(orb.tier.id === 'rainbow' ? 'rainbow' : 'red', 2400);
+      audio.pachinkoAlert();
+      dramaText = '🚨 警告！';
+      updateDigitsUI();
+      await new Promise((r) => timers.setTimeout(r, Math.round(420 * speed)));
+      if (!containerRef || myToken !== mountToken) return;
+      dramaText = '🔥 覺醒！';
+      updateDigitsUI();
+      await new Promise((r) => timers.setTimeout(r, Math.round(420 * speed)));
+      if (!containerRef || myToken !== mountToken) return;
+      dramaText = '⚔️ 決戰！快按 PUSH！';
+      updateDigitsUI();
+
+      await awaitPushPress(Math.round(2800 * (speed < 1 ? 0.7 : 1)));
+      if (!containerRef || myToken !== mountToken) return;
+    } else {
+      await new Promise((r) => timers.setTimeout(r, Math.round((rushMode ? 300 : 680) * speed)));
+      if (!containerRef || myToken !== mountToken) return;
+    }
+  }
+
+  // 中央數字揭曉
+  digits[1] = orb.win ? targetNum : ((targetNum % 9) + 1);
+  digitsRolling[1] = false;
+  audio.reelStop(1);
+  dramaText = '';
+  updateDigitsUI();
+
+  if (orb.win) {
+    await triggerBigWin(targetNum, myToken);
+  } else {
+    ykState = rushMode ? 'open' : '';
+    updateYakumonoUI();
+    if (rushMode && rushLeft === 0) {
+      rushMode = false;
+      boardCtrl?.setRushMode(false);
+      boardCtrl?.setAttackerOpen(false);
+      pachinkoFX.setFeverMode(false);
+      showToast(`⚡ RUSH 確變結束！本次共連莊 ${bonusStreak} 回`, 'info');
+      bonusStreak = 0;
+      lcdCtrl?.setState('idle', { subtitle: '回到通常模式，歡迎繼續挑戰！' });
+      updateConsoleUI();
+    }
+  }
+
+  spinning = false;
+  if (containerRef && myToken === mountToken && holds.length > 0 && !bonusActive) {
+    timers.setTimeout(maybeStartNextSpin, rushMode ? 240 : 420);
+  }
+}
+
+async function triggerBigWin(num, myToken) {
+  const sp = activeSpec();
+  bonusActive = true;
+  bonusStreak += 1;
+  ykState = 'open';
+  updateYakumonoUI();
+
+  const [bMin, bMax] = sp.bonusBalls;
+  const payoutBalls = bMin + Math.floor(Math.random() * (bMax - bMin + 1));
+  const enterRush = rushMode
+    ? Math.random() < sp.rushContinue
+    : (num % 2 === 1 || Math.random() < sp.rushEntry);
+
+  audio.kyuin();
+  audio.rushBeat();
+  boardCtrl?.setAttackerOpen(true);
+  boardCtrl?.setRushMode(true);
+  boardCtrl?.spawnBonusWaterfall(34);
+  fx.goldenRain(54);
+  lcdCtrl?.setState('win', {
+    title: '大當り!!',
+    subtitle: `BONUS ×${String(bonusStreak).padStart(2, '0')}！噴出 +${fmt(payoutBalls)} 球！`,
+    payout: payoutBalls
+  });
+
+  await pachinkoFX.playYakumono({
+    title: `${num}${num}${num} 大當り!!`,
+    subtitle: `+${fmt(payoutBalls)} 顆鋼珠瀑布噴出！`,
+    tier: 'rainbow',
+    duration: 1300
+  });
+  if (!containerRef || myToken !== mountToken) return;
+
+  ic.balls += payoutBalls;
+  saveIc();
+  updateBallHud();
+  showToast(`🎉 大當り！獲得 +${fmt(payoutBalls)} 顆鋼珠！`, 'gold');
+
+  if (enterRush) {
+    rushMode = true;
+    rushLeft = sp.rushSpins;
+    pachinkoFX.setFeverMode(true, {
+      combo: bonusStreak,
+      totalWin: ic.balls,
+      label: '確變 RUSH'
+    });
+    showToast('👉 突入確變 RUSH！一鍵切至「右打」加速連莊！', 'gold');
+  } else {
+    rushMode = false;
+    rushLeft = 0;
+    boardCtrl?.setRushMode(false);
+    pachinkoFX.setFeverMode(false);
+    bonusStreak = 0;
+  }
+
+  boardCtrl?.setAttackerOpen(rushMode);
+  bonusActive = false;
+  updateYakumonoUI();
+  updateConsoleUI();
+}
+
+// ---------- Continuous Ball Firing Loop ----------
+
+function scheduleNextFire() {
+  if (fireTimer) {
+    timers?.clearTimeout(fireTimer);
+    fireTimer = 0;
+  }
+  if (!containerRef || view !== 'machine' || stopHit || (!firing && !autoPlay)) return;
+
+  // 若餘球歸零且自動打開啟，提示貸球
+  if (ic.balls <= 0) {
+    stopAllFiring();
+    showToast('鋼珠已用完！請點擊上方「💴 +125」貸球', 'error');
+    return;
+  }
+
+  const fired = boardCtrl?.fireBall(power / 100);
+  if (fired) {
+    ic.balls = Math.max(0, ic.balls - 1);
+    saveIc();
+    updateBallHud();
+  }
+
+  fireTimer = timers.setTimeout(scheduleNextFire, rushMode ? 240 : 340);
+}
+
+// ---------- Render Select Panel ----------
+
+function renderSelectView() {
+  const sp = activeSpec();
+  const chips = wallet.getBalance();
+  const lendCost = 125 * ic.rate;
+
+  containerRef.innerHTML = `
+    <div class="pko-select-wrap">
+      <div class="pko-select-hero">
+        <h2>🎯 正宗日式柏青哥</h2>
+        <p>真實 2D 物理鋼珠 · 裂開餃子機關 · 確變右打連莊 · TUC 換金</p>
+      </div>
+
+      <div class="pko-sec-label">💴 1. 選擇倍率（貸球費率）</div>
+      <div class="pko-rate-grid">
+        ${RATES.map((r) => `
+          <button type="button" class="pko-choice-card ${ic.rate === r.rate ? 'active' : ''}" data-rate="${r.rate}">
+            <strong>${r.label}</strong>
+            <small>${r.desc}</small>
+          </button>
+        `).join('')}
+      </div>
+
+      <div class="pko-sec-label">🎰 2. 選擇機台規格（Spec）</div>
+      <div class="pko-spec-list">
+        ${Object.values(SPECS).map((s) => `
+          <button type="button" class="pko-choice-card ${ic.specId === s.id ? 'active' : ''}" data-spec="${s.id}">
+            <strong>${s.icon} ${s.name}</strong>
+            <small>${s.desc}</small>
+            <div class="pko-spec-meta">
+              <span class="pko-tag">機率 1/${s.id === 'burst' ? ic.burstDenom : s.denom}</span>
+              <span class="pko-tag">突入 ${Math.round(s.rushEntry * 100)}%</span>
+              <span class="pko-tag">繼續 ${Math.round(s.rushContinue * 100)}%</span>
+            </div>
+          </button>
+        `).join('')}
+        ${ic.specId === 'burst' ? `
+          <div class="pko-rate-grid">
+            <button type="button" class="btn-dark ${ic.burstDenom === 99 ? 'btn-gold' : ''}" data-burst="99">加速體驗 1/99</button>
+            <button type="button" class="btn-dark ${ic.burstDenom === 319 ? 'btn-gold' : ''}" data-burst="319">王道真實 1/319</button>
+          </div>
+        ` : ''}
+      </div>
+
+      <div class="pko-ic-box">
+        <div class="pko-ic-row">
+          <span>💳 IC 卡持玉：<strong class="text-gold">${fmt(ic.balls)} 顆</strong>（${ic.rate}圓區）</span>
+          <span style="color:#6ee7b7;">錢包 ${fmt(chips)}</span>
+        </div>
+        <div class="pko-ic-btns">
+          <button type="button" class="btn-emerald" id="pko-sel-lend">💴 貸球 +125 (${fmt(lendCost)})</button>
+          <button type="button" class="btn-dark" id="pko-sel-settle" ${ic.balls <= 0 ? 'disabled' : ''}>💳 IC卡結算</button>
+        </div>
+        ${ic.snacks.length ? `
+          <div class="pko-snacks-strip">
+            <span style="color:#b6add4;">景品收藏：</span>
+            ${ic.snacks.map((sn) => `<span class="pko-snack-chip">${sn.icon} ${sn.name}</span>`).join('')}
+          </div>
+        ` : ''}
+      </div>
+
+      <button type="button" class="btn-gold" id="pko-enter-btn" style="min-height:52px;font-size:17px;">
+        🎯 入座開打（${ic.rate}圓區 · ${sp.icon} ${sp.id === 'burst' ? `1/${ic.burstDenom}` : sp.denomLabel}）
+      </button>
+    </div>
+    <div id="pko-modal-layer"></div>
+  `;
+
+  bindSelectEvents();
+  renderModalLayer();
+}
+
+function bindSelectEvents() {
+  if (!containerRef) return;
+
+  containerRef.querySelectorAll('[data-rate]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextRate = Number(btn.dataset.rate);
+      if (nextRate === ic.rate) return;
+      // 切換倍率時自動將舊倍率鋼珠無損結算回錢包，防止匯率套利
+      if (ic.balls > 0) {
+        const refund = ic.balls * ic.rate;
+        wallet.credit(refund, false);
+        showToast(`切換倍率已自動退還 ${fmt(refund)} 籌碼至錢包`, 'info');
+        ic.balls = 0;
+      }
+      ic.rate = nextRate;
+      saveIc();
+      audio.btn();
+      renderSelectView();
+    });
+  });
+
+  containerRef.querySelectorAll('[data-spec]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ic.specId = btn.dataset.spec;
+      saveIc();
+      audio.btn();
+      renderSelectView();
+    });
+  });
+
+  containerRef.querySelectorAll('[data-burst]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ic.burstDenom = Number(btn.dataset.burst);
+      saveIc();
+      audio.btn();
+      renderSelectView();
+    });
+  });
+
+  containerRef.querySelector('#pko-sel-lend')?.addEventListener('click', () => {
+    if (lendBalls(125)) renderSelectView();
+  });
+
+  containerRef.querySelector('#pko-sel-settle')?.addEventListener('click', settleImmediately);
+
+  containerRef.querySelector('#pko-enter-btn')?.addEventListener('click', () => {
+    audio.btn();
+    if (ic.balls <= 0 && wallet.canAfford(125 * ic.rate)) {
+      lendBalls(125);
+    }
+    view = 'machine';
+    renderMachineView();
+  });
+}
+
+// ---------- Render Machine Cabinet ----------
+
+function renderMachineView() {
+  destroyControllers();
+  containerRef.innerHTML = `
+    <div class="pko-machine">
+      <div class="pko-topbar">
+        <div class="pko-ball-pill" id="pko-ball-pill">⚪ ${fmt(ic.balls)} 球</div>
+        <div class="pko-top-actions">
+          <button type="button" class="btn-emerald pko-mini-btn" id="pko-lend-btn">💴+125</button>
+          <button type="button" class="btn-dark pko-mini-btn" id="pko-settle-btn">💳結算</button>
+          <button type="button" class="btn-dark pko-mini-btn" id="pko-switch-btn">🔄換台</button>
+        </div>
+      </div>
+
+      <div class="pko-yakumono ${ykState}" id="pko-yakumono">
+        <span class="pko-yk-half pko-yk-left">🥟</span>
+        <span class="pko-yk-core">🥟 黃金元寶餃子機關</span>
+        <span class="pko-yk-half pko-yk-right">🥟</span>
+      </div>
+
+      <div class="pko-board-wrap">
+        <canvas class="pko-physics-canvas" id="pko-physics-canvas"></canvas>
+
+        <div class="pko-embedded-lcd" id="pko-embedded-lcd">
+          <div class="pko-digits-overlay">
+            <div class="${digitClass(digits[0], 0)}" data-d="0">${digits[0]}</div>
+            <div class="${digitClass(digits[1], 1)}" data-d="1">${digits[1]}</div>
+            <div class="${digitClass(digits[2], 2)}" data-d="2">${digits[2]}</div>
+          </div>
+          <div class="pko-drama-banner hidden" id="pko-drama-banner"></div>
+        </div>
+
+        <div class="pko-holds">
+          ${Array.from({ length: MAX_HOLDS }, (_, i) => `<span class="pko-hold-orb" data-h="${i}"></span>`).join('')}
+        </div>
+
+        <div class="pko-right-hint hidden" id="pko-right-hint">👉 切換右打！</div>
+      </div>
+
+      <div class="pko-console">
+        <div class="pko-console-top">
+          <button type="button" class="btn-dark" id="pko-stop-btn">⏸️ 止打</button>
+          <button type="button" class="btn-dark" id="pko-auto-btn">⚡ 自動打</button>
+          <button type="button" class="btn-dark" id="pko-side-btn">👈 左打中</button>
+        </div>
+        <div class="pko-console-main">
+          <button type="button" class="pko-push-btn" id="pko-push-btn">
+            <span>PUSH</span>
+            <small>待機</small>
+          </button>
+          <div class="pko-handle-box">
+            <div class="pko-slider-row">
+              <span>左打</span>
+              <input type="range" min="22" max="100" value="${power}" class="pko-slider" id="pko-power-slider" aria-label="發射力道滑桿" />
+              <span>右打</span>
+            </div>
+            <button type="button" class="btn-gold pko-fire-pad" id="pko-fire-pad">🎯 按住發射鋼珠</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="pko-modal-layer"></div>
+  `;
+
+  // 掛載 2D 物理鋼珠釘盤
+  const canvas = containerRef.querySelector('#pko-physics-canvas');
+  boardCtrl = createPachinkoBoard(canvas, {
+    onPegHit: () => audio.ballClink(),
+    onStartPocket: () => enqueueHold(),
+    onRightGate: () => {
+      if (rushMode) enqueueHold();
+    },
+    onAttackerHit: () => {
+      audio.ballAttacker();
+      ic.balls += 10;
+      saveIc();
+      updateBallHud();
+    }
+  });
+  boardCtrl.setRushMode(rushMode);
+  boardCtrl.setAttackerOpen(rushMode || bonusActive);
+
+  // 掛載內嵌 16:9 看板娘液晶螢幕
+  const lcdHost = containerRef.querySelector('#pko-embedded-lcd');
+  lcdCtrl = lcdStage.mountDocked(lcdHost, {
+    initialState: rushMode ? 'fever' : 'idle',
+    subtitle: rushMode ? '⚡ 確變 RUSH 右打連莊中！' : '彈鋼珠進始動口轉大獎！'
+  });
+
+  updateHoldsUI();
+  updateYakumonoUI();
+  updateConsoleUI();
+  bindMachineEvents();
+  renderModalLayer();
+}
+
+function bindMachineEvents() {
+  if (!containerRef) return;
+
+  containerRef.querySelector('#pko-lend-btn')?.addEventListener('click', () => lendBalls(125));
+  containerRef.querySelector('#pko-settle-btn')?.addEventListener('click', settleImmediately);
+  containerRef.querySelector('#pko-switch-btn')?.addEventListener('click', () => {
+    stopAllFiring();
+    destroyControllers();
+    pachinkoFX.setFeverMode(false);
+    view = 'select';
+    audio.btn();
+    renderSelectView();
+  });
+
+  containerRef.querySelector('#pko-stop-btn')?.addEventListener('click', () => {
+    stopHit = !stopHit;
+    audio.btn();
+    if (stopHit) {
+      if (fireTimer) { timers?.clearTimeout(fireTimer); fireTimer = 0; }
+    } else if (autoPlay || firing) {
+      scheduleNextFire();
+    }
+    updateConsoleUI();
+  });
+
+  containerRef.querySelector('#pko-auto-btn')?.addEventListener('click', () => {
+    autoPlay = !autoPlay;
+    if (autoPlay) stopHit = false;
+    audio.btn();
+    updateConsoleUI();
+    if (autoPlay) scheduleNextFire();
+    else if (fireTimer) { timers?.clearTimeout(fireTimer); fireTimer = 0; }
+  });
+
+  containerRef.querySelector('#pko-side-btn')?.addEventListener('click', () => {
+    power = power >= 68 ? 64 : 88;
+    audio.btn();
+    updateConsoleUI();
+  });
+
+  const slider = containerRef.querySelector('#pko-power-slider');
+  slider?.addEventListener('input', () => {
+    power = Number(slider.value);
+    updateConsoleUI();
+  });
+
+  containerRef.querySelector('#pko-push-btn')?.addEventListener('click', () => {
+    if (pushActive && pushResolver) {
+      pushResolver();
+    } else {
+      audio.pushImpact();
+    }
+  });
+
+  // 按住發射pad（Pointer Events）
+  const firePad = containerRef.querySelector('#pko-fire-pad');
+  if (firePad) {
+    const startHold = (e) => {
+      e.preventDefault();
+      if (stopHit) { stopHit = false; }
+      firing = true;
+      updateConsoleUI();
+      scheduleNextFire();
+    };
+    const endHold = () => {
+      firing = false;
+      updateConsoleUI();
+      if (!autoPlay && fireTimer) {
+        timers?.clearTimeout(fireTimer);
+        fireTimer = 0;
+      }
+    };
+    firePad.addEventListener('pointerdown', startHold);
+    firePad.addEventListener('pointerup', endHold);
+    firePad.addEventListener('pointercancel', endHold);
+  }
+}
+
+// ---------- 2-Step Prize Counter -> TUC Exchange Modal ----------
+
+function renderModalLayer() {
+  const layer = containerRef?.querySelector('#pko-modal-layer');
+  if (!layer) return;
+  if (!exchangeModal) {
+    layer.innerHTML = '';
+    return;
+  }
+
+  const { step, info } = exchangeModal;
+  if (step === 'prize') {
+    layer.innerHTML = `
+      <div class="modal-backdrop">
+        <div class="modal-card">
+          <div class="modal-title">🎁 景品櫃台 · 鋼珠換算</div>
+          <div class="pko-prize-grid">
+            <div class="pko-prize-row"><span>總持玉數</span><strong class="text-gold">${fmt(info.balls)} 顆（${info.rate}圓區）</strong></div>
+            <div class="pko-prize-row"><span>🥇 大金塊代幣 (500球)</span><strong>× ${info.big}</strong></div>
+            <div class="pko-prize-row"><span>🥈 中金塊代幣 (125球)</span><strong>× ${info.mid}</strong></div>
+            <div class="pko-prize-row"><span>🥉 小金塊代幣 (25球)</span><strong>× ${info.small}</strong></div>
+            ${info.snack ? `<div class="pko-prize-row"><span>零頭贈送小零食</span><strong>${info.snack.icon} ${info.snack.name}</strong></div>` : ''}
+            <div class="pko-prize-row" style="border-top:1px solid rgba(255,255,255,0.15);padding-top:6px;">
+              <span>預計可換回籌碼</span><strong style="color:#6ee7b7;">+${fmt(info.totalChips)}</strong>
+            </div>
+          </div>
+          <div class="modal-actions" style="flex-direction:column;">
+            <button type="button" class="btn-gold" id="pko-to-tuc-btn">🪟 前往神秘 TUC 換金所</button>
+            <button type="button" class="btn-dark" id="pko-quick-settle-btn">⚡ 一鍵直接入帳</button>
+            <button type="button" class="btn-dark" id="pko-modal-cancel-btn">取消繼續打</button>
+          </div>
+        </div>
+      </div>
+    `;
+    layer.querySelector('#pko-to-tuc-btn')?.addEventListener('click', () => {
+      audio.btn();
+      exchangeModal.step = 'tuc';
+      renderModalLayer();
+    });
+    layer.querySelector('#pko-quick-settle-btn')?.addEventListener('click', () => completeTucExchange(false));
+    layer.querySelector('#pko-modal-cancel-btn')?.addEventListener('click', () => {
+      exchangeModal = null;
+      renderModalLayer();
+    });
+    return;
+  }
+
+  // Step 2: TUC Cash Exchange Window
+  layer.innerHTML = `
+    <div class="modal-backdrop">
+      <div class="modal-card">
+        <div class="modal-title">🪟 神秘 TUC 換金所</div>
+        <div class="pko-tuc-window">
+          <div style="font-size:40px;">🪟✨</div>
+          <div style="font-size:12px;color:#cbd5e1;margin-top:6px;">
+            窗內伸出一隻神秘的手：<br/>「請將金塊代幣放進小托盤中…」
+          </div>
+          <div style="font-size:22px;font-weight:900;color:#6ee7b7;margin-top:8px;">
+            +${fmt(info.totalChips)} 籌碼
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-gold" id="pko-tuc-confirm-btn">💴 投入代幣換現金</button>
+        </div>
+      </div>
+    </div>
+  `;
+  layer.querySelector('#pko-tuc-confirm-btn')?.addEventListener('click', () => completeTucExchange(false));
+}
+
+function render() {
+  if (!containerRef) return;
+  if (view === 'machine') renderMachineView();
+  else renderSelectView();
+}
+
+function destroyControllers() {
+  if (fireTimer) {
+    timers?.clearTimeout(fireTimer);
+    fireTimer = 0;
+  }
+  if (pushTimer) {
+    timers?.clearTimeout(pushTimer);
+    pushTimer = 0;
+  }
+  pushActive = false;
+  pushResolver = null;
+  boardCtrl?.destroy();
+  boardCtrl = null;
+  lcdCtrl?.unmount();
+  lcdCtrl = null;
+}
+
+export function mount(container) {
+  containerRef = container;
+  mountToken += 1;
+  timers = createTimers();
+  ic = loadIcState();
+  view = 'select';
+  exchangeModal = null;
+  firing = false;
+  autoPlay = false;
+  stopHit = false;
+  spinning = false;
+  bonusActive = false;
+  render();
+
+  walletUnsub = wallet.subscribe(() => {
+    if (containerRef && view === 'select' && !exchangeModal) {
+      renderSelectView();
+    }
+  });
+}
+
+export function unmount() {
+  mountToken += 1;
+  if (walletUnsub) {
+    walletUnsub();
+    walletUnsub = null;
+  }
+  stopAllFiring();
+  destroyControllers();
+  pachinkoFX.clearAll();
+  saveIc();
+  timers?.clearAll();
+  timers = null;
+  containerRef = null;
+}

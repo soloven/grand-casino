@@ -1,0 +1,305 @@
+import './styles/main.css';
+import './styles/games.css';
+import './styles/pachinko.css';
+import './styles/lcd.css';
+import './styles/adventure.css';
+import './styles/pachinkoGame.css';
+import './styles/coinPusher.css';
+import './styles/monopoly25d.css';
+import './styles/pinballMary.css';
+import './styles/stockMarket.css';
+
+import { wallet } from './core/wallet.js';
+import { audio, initAudioUnlock } from './core/audio.js';
+import { fx } from './core/fx.js';
+import { pachinkoFX } from './core/pachinkoFX.js';
+import { lcdStage } from './core/lcdStage.js';
+import { immersive } from './core/immersive.js';
+import { fmt, setToastContainer, showToast } from './core/ui.js';
+import { mountMonopoly25D } from './games/monopoly/gameView.js';
+
+import * as lobbyGame from './games/lobby.js';
+import * as slotGame from './games/slot.js';
+import * as pachinkoGame from './games/pachinko.js';
+import * as coinPusherGame from './games/coinPusher.js';
+import * as pinballMaryGame from './games/pinballMary.js';
+import * as maryGame from './games/mary.js';
+import * as blackjackGame from './games/blackjack.js';
+import * as mahjongGame from './games/mahjong.js';
+import * as monopolyGame from './games/monopoly.js';
+import * as adventureGame from './games/adventure.js';
+
+const CASINO_SUBS = [
+  { id: 'slot', label: '🥟 餃子拉霸', mod: slotGame },
+  { id: 'pachinko', label: '🎯 柏青哥', mod: pachinkoGame },
+  { id: 'pusher', label: '🪙 推幣機', mod: coinPusherGame },
+  { id: 'pinball', label: '🎯 彈珠台', mod: pinballMaryGame },
+  { id: 'mary', label: '🍎 小瑪莉', mod: maryGame },
+  { id: 'blackjack', label: '🃏 21點', mod: blackjackGame },
+  { id: 'mahjong', label: '🀄 快速麻將', mod: mahjongGame }
+];
+
+const NAV_TABS = [
+  { id: 'lobby', icon: '🏛️', label: '大廳' },
+  { id: 'casino', icon: '🎰', label: '博弈館' },
+  { id: 'monopoly', icon: '🎲', label: '大富翁' },
+  { id: 'adventure', icon: '⚔️', label: '冒險' }
+];
+
+let currentTab = 'lobby';
+let currentCasinoSub = 'slot';
+let activeModule = null;
+
+const appRoot = document.querySelector('#app');
+const isStandaloneMonopoly = new URLSearchParams(window.location.search).get('view') === 'monopoly25d';
+
+if (isStandaloneMonopoly) {
+  appRoot.innerHTML = `
+    <div id="standalone-monopoly-root">
+      <div id="standalone-monopoly-host" style="width:100%;height:100%;"></div>
+      <div id="toast-layer" aria-live="polite"></div>
+    </div>
+  `;
+  const standaloneRoot = appRoot.querySelector('#standalone-monopoly-root');
+  const standaloneHost = appRoot.querySelector('#standalone-monopoly-host');
+  const toastLayer = appRoot.querySelector('#toast-layer');
+  setToastContainer(toastLayer);
+  initAudioUnlock();
+  fx.init(standaloneRoot);
+  pachinkoFX.init(standaloneRoot, standaloneHost);
+  lcdStage.init(standaloneRoot);
+  pachinkoFX.setLcdStage(lcdStage);
+
+  mountMonopoly25D(standaloneHost, {
+    isStandaloneWindow: true,
+    onExit() {
+      window.close();
+      window.setTimeout(() => {
+        if (!window.closed) {
+          window.location.href = window.location.pathname;
+        }
+      }, 150);
+    }
+  });
+} else {
+
+appRoot.innerHTML = `
+  <div id="app-shell">
+    <div class="immersive-float-bar" id="immersive-float-bar" aria-label="沉浸全螢幕控制列">
+      <div class="imm-balance-pill" title="共用虛擬籌碼餘額">
+        <span>🪙</span>
+        <span class="imm-balance-val" id="imm-balance-val">10,000</span>
+      </div>
+      <button type="button" class="imm-exit-btn" id="imm-exit-btn">✕ 退出全螢幕</button>
+    </div>
+
+    <header class="top-bar">
+      <div class="top-left">
+        <div class="balance-pill" title="共用虛擬籌碼餘額">
+          <span class="balance-coin">🪙</span>
+          <span class="balance-value" id="top-balance">10,000</span>
+        </div>
+        <div class="vip-badge" id="top-vip">🎟️ VIP 1</div>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="relief-btn" id="top-relief-btn" aria-label="領取破產救濟金">🆘 +3,000</button>
+        <button type="button" class="speed-btn" id="top-speed-btn" aria-label="切換演出速度">⚡標準</button>
+        <button type="button" class="icon-btn" id="top-fs-btn" aria-label="切換沉浸全螢幕">⛶</button>
+        <button type="button" class="icon-btn" id="top-mute-btn" aria-label="切換音效靜音">🔊</button>
+      </div>
+    </header>
+
+    <main class="main-stage" id="main-stage"></main>
+
+    <div class="casino-drawer-backdrop" id="casino-drawer-backdrop"></div>
+    <div class="casino-drawer" id="casino-drawer" aria-label="快速切換機台">
+      <div class="casino-drawer-head">
+        <span>🎰 快速切換機台</span>
+        <button type="button" class="casino-drawer-close" id="casino-drawer-close" aria-label="關閉選單">✕</button>
+      </div>
+      <div class="casino-drawer-grid">
+        ${CASINO_SUBS.map((s) => `
+          <button type="button" class="drawer-game-btn" data-sub="${s.id}">${s.label}</button>
+        `).join('')}
+      </div>
+    </div>
+
+    <nav class="bottom-nav" id="bottom-nav" aria-label="主導覽列">
+      ${NAV_TABS.map((t) => `
+        <button type="button" class="nav-btn" data-tab="${t.id}">
+          <span class="nav-icon">${t.icon}</span>
+          <span>${t.label}</span>
+        </button>
+      `).join('')}
+    </nav>
+
+    <div id="toast-layer" aria-live="polite"></div>
+  </div>
+`;
+
+const shellEl = appRoot.querySelector('#app-shell');
+const mainStage = appRoot.querySelector('#main-stage');
+const drawerEl = appRoot.querySelector('#casino-drawer');
+const drawerBackdropEl = appRoot.querySelector('#casino-drawer-backdrop');
+const drawerCloseBtn = appRoot.querySelector('#casino-drawer-close');
+const topBalanceEl = appRoot.querySelector('#top-balance');
+const immBalanceEl = appRoot.querySelector('#imm-balance-val');
+const topVipEl = appRoot.querySelector('#top-vip');
+const topReliefBtn = appRoot.querySelector('#top-relief-btn');
+const topSpeedBtn = appRoot.querySelector('#top-speed-btn');
+const topFsBtn = appRoot.querySelector('#top-fs-btn');
+const immExitBtn = appRoot.querySelector('#imm-exit-btn');
+const topMuteBtn = appRoot.querySelector('#top-mute-btn');
+const toastLayer = appRoot.querySelector('#toast-layer');
+
+setToastContainer(toastLayer);
+initAudioUnlock();
+fx.init(shellEl);
+pachinkoFX.init(shellEl, mainStage);
+lcdStage.init(shellEl);
+pachinkoFX.setLcdStage(lcdStage);
+
+function updateHeader(snapshot = wallet.getState()) {
+  const vip = wallet.getVipInfo(snapshot.maxBalance);
+  const isTurbo = snapshot.fxSpeed === 'turbo';
+  const balText = fmt(snapshot.balance);
+  topBalanceEl.textContent = balText;
+  if (immBalanceEl) immBalanceEl.textContent = balText;
+  topVipEl.textContent = `${vip.current.icon} ${vip.current.short}`;
+  topVipEl.title = vip.current.name;
+  topReliefBtn.classList.toggle('active', wallet.canClaimRelief());
+  topSpeedBtn.textContent = isTurbo ? '⚡極速' : '⚡標準';
+  topSpeedBtn.classList.toggle('turbo', isTurbo);
+  topMuteBtn.textContent = snapshot.muted ? '🔇' : '🔊';
+}
+
+let drawerOpen = false;
+
+function setDrawerOpen(open) {
+  drawerOpen = Boolean(open);
+  drawerEl.classList.toggle('open', drawerOpen);
+  drawerBackdropEl.classList.toggle('open', drawerOpen);
+}
+
+function updateNavUI() {
+  drawerEl.querySelectorAll('.drawer-game-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.sub === currentCasinoSub);
+  });
+  appRoot.querySelectorAll('#bottom-nav .nav-btn').forEach((btn) => {
+    const isCasino = btn.dataset.tab === 'casino';
+    btn.classList.toggle('active', btn.dataset.tab === currentTab);
+    if (isCasino) {
+      const labelSpan = btn.querySelector('span:last-child');
+      if (labelSpan) labelSpan.textContent = currentTab === 'casino' ? '博弈館▴' : '博弈館';
+    }
+  });
+}
+
+function resolveModule(tab, sub) {
+  if (tab === 'lobby') return lobbyGame;
+  if (tab === 'monopoly') return monopolyGame;
+  if (tab === 'adventure') return adventureGame;
+  const found = CASINO_SUBS.find((s) => s.id === sub) || CASINO_SUBS[0];
+  return found.mod;
+}
+
+function navigate(tab, sub) {
+  if (tab === 'casino' && sub) {
+    currentCasinoSub = sub;
+  }
+  const nextMod = resolveModule(tab, currentCasinoSub);
+  if (currentTab === tab && activeModule === nextMod) return;
+
+  if (activeModule && typeof activeModule.unmount === 'function') {
+    activeModule.unmount();
+  }
+  lcdStage.closePopup(true);
+  pachinkoFX.clearAll();
+
+  currentTab = tab;
+  activeModule = nextMod;
+  mainStage.innerHTML = '';
+  mainStage.scrollTop = 0;
+  updateNavUI();
+  activeModule.mount(mainStage, { navigate });
+  fx.resize();
+}
+
+// 綁定頂部按鈕
+topReliefBtn.addEventListener('click', () => {
+  if (wallet.claimRelief()) {
+    audio.win();
+    fx.coinBurst(18);
+    showToast('已領取破產救濟金 +3,000 籌碼！東山再起！', 'gold');
+  }
+});
+
+topSpeedBtn.addEventListener('click', () => {
+  const mode = wallet.toggleFxSpeed();
+  audio.btn();
+  showToast(mode === 'turbo' ? '演出速度：⚡ 極速模式' : '演出速度：標準完整演出', 'info');
+});
+
+topFsBtn.addEventListener('click', () => {
+  audio.btn();
+  immersive.toggle();
+});
+
+immExitBtn.addEventListener('click', () => {
+  audio.btn();
+  immersive.exit();
+});
+
+immersive.subscribe((on) => {
+  if (on) setDrawerOpen(false);
+  topFsBtn.textContent = on ? '✕' : '⛶';
+  topFsBtn.setAttribute('aria-label', on ? '退出沉浸全螢幕' : '切換沉浸全螢幕');
+  fx.resize();
+});
+
+topMuteBtn.addEventListener('click', () => {
+  const muted = wallet.toggleMuted();
+  if (!muted) audio.btn();
+  showToast(muted ? '已開啟靜音模式' : '已開啟音效與震動', 'info');
+});
+
+// 綁定底部快速切換機台抽屜
+drawerBackdropEl.addEventListener('click', () => {
+  setDrawerOpen(false);
+});
+drawerCloseBtn.addEventListener('click', () => {
+  audio.btn();
+  setDrawerOpen(false);
+});
+drawerEl.querySelectorAll('.drawer-game-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    audio.btn();
+    setDrawerOpen(false);
+    navigate('casino', btn.dataset.sub);
+  });
+});
+
+// 綁定底部導覽列（已在博弈館內再點一次「博弈館」→ 展開快速切換抽屜）
+appRoot.querySelectorAll('#bottom-nav .nav-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    audio.btn();
+    const tab = btn.dataset.tab;
+    if (tab === 'casino' && currentTab === 'casino') {
+      setDrawerOpen(!drawerOpen);
+      return;
+    }
+    setDrawerOpen(false);
+    navigate(tab);
+  });
+});
+
+// 全域視窗縮放監聽
+window.addEventListener('resize', () => {
+  fx.resize();
+}, { passive: true });
+
+// 訂閱共用錢包更新
+wallet.subscribe(updateHeader);
+updateHeader();
+navigate('lobby');
+}

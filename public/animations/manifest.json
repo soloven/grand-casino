@@ -1,0 +1,14 @@
+{
+  "states": {
+    "idle": { "type": "image", "src": "/animations/idle.jpeg" },
+    "reach": { "type": "image", "src": "/animations/reach.jpeg" },
+    "win": { "type": "image", "src": "/animations/win.jpeg" }
+  },
+  "spriteSheet": {
+    "src": "/animations/idle_sheet.jpeg",
+    "cols": 6,
+    "rows": 6,
+    "frames": 36,
+    "fps": 11
+  }
+}

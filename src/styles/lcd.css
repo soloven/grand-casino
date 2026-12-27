@@ -1,0 +1,429 @@
+/* ================= LCD ANIMATION STAGE (16:9) ================= */
+
+.lcd-frame {
+  position: relative;
+  border-radius: 15px;
+  padding: 5px;
+  background: linear-gradient(160deg, #5c6378 0%, #232735 30%, #0f111a 60%, #4b5064 100%);
+  border: 2.5px solid #d4af37;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.48),
+    0 6px 18px rgba(0, 0, 0, 0.65),
+    0 0 14px rgba(245, 197, 66, 0.24);
+  overflow: hidden;
+  transition: box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+.lcd-frame.state-spin {
+  border-color: #f5c542;
+  animation: lcdGoldMarquee 0.72s linear infinite;
+}
+
+@keyframes lcdGoldMarquee {
+  0%, 100% {
+    border-color: #ffe99c;
+    box-shadow: 0 0 18px rgba(250, 204, 21, 0.85), inset 0 0 10px rgba(255, 255, 255, 0.4);
+  }
+  50% {
+    border-color: #f59e0b;
+    box-shadow: 0 0 24px rgba(56, 189, 248, 0.7), 0 0 12px rgba(245, 197, 66, 0.8);
+  }
+}
+
+.lcd-frame.state-reach {
+  border-color: #ff4d6d;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.5),
+    0 0 26px rgba(244, 63, 94, 0.95),
+    0 0 44px rgba(245, 197, 66, 0.55);
+  animation: lcdReachBorder 0.3s infinite alternate ease-in-out;
+}
+
+.lcd-frame.state-win,
+.lcd-frame.state-fever {
+  border-color: #fef08a;
+  box-shadow:
+    0 0 28px rgba(250, 204, 21, 0.95),
+    0 0 48px rgba(236, 72, 153, 0.7);
+  animation: lcdRainbowBorder 1s linear infinite;
+}
+
+@keyframes lcdReachBorder {
+  from { border-color: #ff2e43; filter: brightness(1); }
+  to { border-color: #fde047; filter: brightness(1.14); }
+}
+
+@keyframes lcdRainbowBorder {
+  0% { border-color: #ff4d6d; }
+  25% { border-color: #fde047; }
+  50% { border-color: #34d399; }
+  75% { border-color: #38bdf8; }
+  100% { border-color: #ff4d6d; }
+}
+
+/* Strict 16:9 Docked LCD Container */
+.lcd-docked {
+  width: min(100%, 312px);
+  margin: 0 auto;
+  aspect-ratio: 16 / 9;
+  flex-shrink: 0;
+}
+
+@media (max-height: 760px) {
+  .lcd-docked {
+    width: min(100%, 202px);
+  }
+}
+
+.lcd-viewport {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0d071d;
+  touch-action: none;
+}
+
+.lcd-canvas,
+.lcd-sprite-canvas,
+.lcd-fx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.lcd-canvas {
+  z-index: 1;
+}
+
+.lcd-bg-slot {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+}
+
+.lcd-bg-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+  display: block;
+  will-change: transform, filter;
+}
+
+/* State-Driven CSS Animations for Real Illustrations */
+.lcd-frame.state-idle .lcd-bg-img {
+  animation: lcdKenBurns 8s ease-in-out infinite alternate;
+}
+
+.lcd-frame.state-spin .lcd-bg-img {
+  animation: lcdSpinPulse 0.85s ease-in-out infinite alternate;
+}
+
+.lcd-frame.state-reach .lcd-bg-img {
+  animation: lcdReachCam 0.24s infinite ease-in-out;
+}
+
+.lcd-frame.state-win .lcd-bg-img,
+.lcd-frame.state-fever .lcd-bg-img {
+  animation: lcdWinBounce 0.56s cubic-bezier(0.25, 1.35, 0.5, 1) infinite alternate;
+}
+
+@keyframes lcdKenBurns {
+  0% { transform: scale(1) translate(0, 0); }
+  50% { transform: scale(1.09) translate(-1.8%, -1.2%); }
+  100% { transform: scale(1.04) translate(1.8%, 0.8%); }
+}
+
+@keyframes lcdSpinPulse {
+  from { transform: scale(1.02); filter: brightness(1.02) saturate(1.08); }
+  to { transform: scale(1.09); filter: brightness(1.14) saturate(1.22); }
+}
+
+@keyframes lcdReachCam {
+  0% { transform: scale(1.07) translate(-2.5px, 1.5px); filter: contrast(1.08) saturate(1.18); }
+  25% { transform: scale(1.12) translate(2.5px, -1.5px); filter: contrast(1.12) saturate(1.24); }
+  50% { transform: scale(1.09) translate(-1.5px, -2px); filter: contrast(1.08) saturate(1.18); }
+  75% { transform: scale(1.13) translate(2px, 1px); filter: contrast(1.14) saturate(1.28); }
+  100% { transform: scale(1.07) translate(-2px, 1.5px); filter: contrast(1.08) saturate(1.18); }
+}
+
+@keyframes lcdWinBounce {
+  0% { transform: scale(1.02) translateY(0); filter: brightness(1.05) saturate(1.16); }
+  100% { transform: scale(1.1) translateY(-3px); filter: brightness(1.18) saturate(1.3); }
+}
+
+/* Foreground Chroma-Keyed 6x6 Sprite Canvas */
+.lcd-sprite-canvas {
+  z-index: 4;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.7)) drop-shadow(0 0 8px rgba(253, 224, 71, 0.45));
+}
+
+.lcd-fx-canvas {
+  z-index: 5;
+}
+
+/* Rainbow Holographic Sweep (WIN / FEVER) */
+.lcd-holo-sweep {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    115deg,
+    rgba(255, 77, 109, 0) 15%,
+    rgba(255, 77, 109, 0.28) 28%,
+    rgba(253, 224, 71, 0.32) 40%,
+    rgba(52, 211, 153, 0.28) 52%,
+    rgba(56, 189, 248, 0.3) 64%,
+    rgba(168, 85, 247, 0.28) 74%,
+    rgba(255, 255, 255, 0) 86%
+  );
+  background-size: 260% 260%;
+}
+
+.lcd-frame.state-win .lcd-holo-sweep,
+.lcd-frame.state-fever .lcd-holo-sweep {
+  opacity: 1;
+  mix-blend-mode: screen;
+  animation: lcdHoloMove 1.4s linear infinite;
+}
+
+@keyframes lcdHoloMove {
+  0% { background-position: 100% 0%; }
+  100% { background-position: -100% 100%; }
+}
+
+/* Transition White Flash */
+.lcd-flash-cut {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  pointer-events: none;
+  z-index: 9;
+  animation: lcdFlashFade 0.34s ease-out forwards;
+}
+
+@keyframes lcdFlashFade {
+  from { opacity: 0.94; }
+  to { opacity: 0; }
+}
+
+.lcd-scanlines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(255, 255, 255, 0.025) 0px,
+    rgba(255, 255, 255, 0.025) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  z-index: 6;
+}
+
+.lcd-glass-glare {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    130deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(255, 255, 255, 0.03) 26%,
+    transparent 44%
+  );
+  z-index: 6;
+}
+
+/* Top-Left State Badge */
+.lcd-badge {
+  position: absolute;
+  top: 6px;
+  left: 7px;
+  z-index: 8;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.66);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.lcd-frame.state-reach .lcd-badge {
+  background: #dc2626;
+  border-color: #fde047;
+  color: #fef08a;
+  animation: lcdBadgeFlash 0.28s infinite alternate;
+}
+
+.lcd-frame.state-win .lcd-badge,
+.lcd-frame.state-fever .lcd-badge {
+  background: linear-gradient(90deg, #f59e0b, #ec4899);
+  border-color: #fff;
+}
+
+@keyframes lcdBadgeFlash {
+  from { transform: scale(1); }
+  to { transform: scale(1.06); }
+}
+
+/* Compact Mode Toggle Button (44x44px hit area, sleek visual pill) */
+.lcd-sprite-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 10;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 5px 6px 0 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  background: transparent;
+}
+
+.lcd-sprite-toggle-pill {
+  padding: 3px 7px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 800;
+  color: #fff;
+  background: rgba(12, 8, 28, 0.78);
+  border: 1px solid rgba(245, 197, 66, 0.65);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+  white-space: nowrap;
+}
+
+.lcd-sprite-toggle.off .lcd-sprite-toggle-pill {
+  color: #cbd5e1;
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(15, 23, 42, 0.74);
+}
+
+/* Bouncing Payout Overlay (WIN / FEVER) */
+.lcd-payout-pop {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 8;
+  pointer-events: none;
+  font-size: clamp(22px, 6.8vw, 32px);
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: #fff;
+  padding: 3px 14px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(180, 83, 9, 0.88), rgba(219, 39, 119, 0.88));
+  border: 2px solid #fef08a;
+  box-shadow: 0 0 22px rgba(250, 204, 21, 0.95);
+  text-shadow: 0 3px 0 #3b0764, 0 0 12px #fde047;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  animation: lcdPayoutPop 0.42s cubic-bezier(0.2, 1.5, 0.35, 1) forwards, lcdPayoutPulse 0.5s 0.42s infinite alternate;
+}
+
+@keyframes lcdPayoutPop {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(0.3); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+
+@keyframes lcdPayoutPulse {
+  from { transform: translate(-50%, -50%) scale(1); }
+  to { transform: translate(-50%, -50%) scale(1.08); }
+}
+
+/* Bottom Subtitle Banner */
+.lcd-subtitle {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 5px;
+  z-index: 8;
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: linear-gradient(90deg, rgba(10, 6, 24, 0.88), rgba(28, 12, 42, 0.82), rgba(10, 6, 24, 0.88));
+  border: 1px solid rgba(245, 197, 66, 0.5);
+  color: #fef08a;
+  font-size: 11px;
+  font-weight: 900;
+  text-align: center;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+}
+
+.lcd-frame.state-reach .lcd-subtitle {
+  background: linear-gradient(90deg, rgba(127, 29, 29, 0.94), rgba(220, 38, 38, 0.94), rgba(127, 29, 29, 0.94));
+  border-color: #fde047;
+  color: #fff;
+  font-size: 12px;
+}
+
+.lcd-frame.state-win .lcd-subtitle,
+.lcd-frame.state-fever .lcd-subtitle {
+  background: linear-gradient(90deg, rgba(180, 83, 9, 0.94), rgba(219, 39, 119, 0.94), rgba(180, 83, 9, 0.94));
+  border-color: #fff;
+  color: #fff;
+  font-size: 12px;
+}
+
+/* Popup LCD Overlay (other 5 games & Grand Preview) */
+#lcd-popup-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 84;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+#lcd-popup-layer.active {
+  pointer-events: auto;
+  opacity: 1;
+  background: rgba(6, 3, 14, 0.62);
+  backdrop-filter: blur(2px);
+}
+
+.lcd-popup-card {
+  width: min(94vw, 390px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transform: scale(0.8);
+  transition: transform 0.24s cubic-bezier(0.2, 1.38, 0.36, 1);
+}
+
+#lcd-popup-layer.active .lcd-popup-card {
+  transform: scale(1);
+}
+
+.lcd-popup-screen {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+}
+
+.lcd-popup-hint {
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.85);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+}

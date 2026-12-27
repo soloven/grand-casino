@@ -1,0 +1,242 @@
+import { wallet } from '../core/wallet.js';
+import { audio } from '../core/audio.js';
+import { pachinkoFX } from '../core/pachinkoFX.js';
+import { stockMarket } from '../core/stockMarket.js';
+import { openStockTerminal } from '../components/stockTerminal.js';
+import { fmt, showToast } from '../core/ui.js';
+
+const GAMES = [
+  {
+    id: 'slot',
+    tab: 'casino',
+    sub: 'slot',
+    icon: '🥟',
+    tag: '熱門機台',
+    title: '餃子拉霸',
+    desc: '液晶動畫＋3軸機械滾輪、拉桿與 STOP 手動急停',
+    a: '#591c34',
+    b: '#240b1d'
+  },
+  {
+    id: 'pachinko',
+    tab: 'casino',
+    sub: 'pachinko',
+    icon: '🎯',
+    tag: '主打機台',
+    title: '正宗柏青哥',
+    desc: '2D物理鋼珠、裂開役物、確變右打與 TUC 換金',
+    a: '#6b1839',
+    b: '#290826'
+  },
+  {
+    id: 'pusher',
+    tab: 'casino',
+    sub: 'pusher',
+    icon: '🪙',
+    tag: '熱門狂噴',
+    title: '日式推幣機',
+    desc: '2.5D物理推盤、任務球JP轉盤、翻倍落球與掌紋存幣',
+    a: '#6b4408',
+    b: '#271404'
+  },
+  {
+    id: 'pinball',
+    tab: 'casino',
+    sub: 'pinball',
+    icon: '🎯',
+    tag: '懷舊新作',
+    title: '台灣彈珠台',
+    desc: '①②③禮品櫥窗、12燈小瑪莉轉圈與手動彈簧拉桿',
+    a: '#6e2816',
+    b: '#2b0d10'
+  },
+  {
+    id: 'mary',
+    tab: 'casino',
+    sub: 'mary',
+    icon: '🍎',
+    tag: '懷舊街機',
+    title: '懷舊小瑪莉',
+    desc: '24 格經典跑燈、開火車三連燈與猜大小比倍',
+    a: '#4c1d24',
+    b: '#220b12'
+  },
+  {
+    id: 'blackjack',
+    tab: 'casino',
+    sub: 'blackjack',
+    icon: '🃏',
+    tag: '經典牌桌',
+    title: '經典 21 點',
+    desc: '祖母綠牌桌對決莊家，Blackjack 賠 1.5 倍',
+    a: '#0d543e',
+    b: '#06261d'
+  },
+  {
+    id: 'mahjong',
+    tab: 'casino',
+    sub: 'mahjong',
+    icon: '🀄',
+    tag: '快節奏對局',
+    title: '二人快速麻將',
+    desc: '64 張精簡牌庫、聽牌提示與雙擊防誤觸出牌',
+    a: '#104f4d',
+    b: '#082629'
+  },
+  {
+    id: 'monopoly',
+    tab: 'monopoly',
+    sub: null,
+    icon: '🎲',
+    tag: '獨立存檔',
+    title: '娛樂城大富翁',
+    desc: '20 格環形棋盤買地升級、賭場挑戰與免單比大小',
+    a: '#1f3668',
+    b: '#0f172a'
+  },
+  {
+    id: 'adventure',
+    tab: 'adventure',
+    sub: null,
+    icon: '⚔️',
+    tag: '零本金闖關',
+    title: '賭神之塔',
+    desc: '7 層分岔爬塔選路、黑市商店、隨機事件與 12 種遺物',
+    a: '#4c1d6e',
+    b: '#1e0b2e'
+  },
+  {
+    id: 'stock',
+    tab: 'stock',
+    sub: null,
+    icon: '📈',
+    tag: '紅漲綠跌',
+    title: '模擬股市',
+    desc: '6 檔台灣概念股、K線看盤、紅黑卡鎖漲跌停與短線交易',
+    a: '#7f1d1d',
+    b: '#1e1b4b'
+  }
+];
+
+let unsubscribe = null;
+let stockCtrl = null;
+
+export function mount(container, { navigate }) {
+  const render = () => {
+    const s = wallet.getState();
+    const vip = wallet.getVipInfo(s.maxBalance);
+    const needRelief = wallet.canClaimRelief();
+
+    container.innerHTML = `
+      <div class="lobby-wrap">
+        <section class="lobby-hero">
+          <div class="lobby-brand">
+            <div>
+              <h1>Grand Casino 皇家娛樂城</h1>
+              <div class="lobby-brand-sub">單手直式暢玩 · 共用籌碼 · 自動存檔</div>
+            </div>
+            <div class="vip-badge">${vip.current.icon} ${vip.current.name}</div>
+          </div>
+
+          <div class="lobby-stats">
+            <div class="stat-box">
+              <div class="stat-label">目前籌碼</div>
+              <div class="stat-val">${fmt(s.balance)}</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">歷史最高</div>
+              <div class="stat-val">${fmt(s.maxBalance)}</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">累計獎金</div>
+              <div class="stat-val">${fmt(s.totalWins)}</div>
+            </div>
+          </div>
+
+          <div class="vip-progress-wrap">
+            <div class="vip-progress-meta">
+              <span>${vip.next ? `距離 ${vip.next.name}` : '已達最高至尊稱號！'}</span>
+              <span>${vip.progress}%</span>
+            </div>
+            <div class="vip-bar">
+              <div class="vip-bar-fill" style="width:${vip.progress}%"></div>
+            </div>
+          </div>
+        </section>
+
+        ${needRelief ? `
+          <div class="lobby-relief-banner">
+            <span>🆘 籌碼低於 500，可領取破產救濟金！</span>
+            <button type="button" class="btn-gold" id="lobby-relief-btn" style="padding:0 12px;font-size:12px;">領取 +3,000</button>
+          </div>
+        ` : ''}
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <div class="lobby-section-title">🎯 精選遊戲館（共 10 款）</div>
+          <button type="button" class="btn-dark" id="lobby-preview-fx-btn" style="padding:0 12px;font-size:12px;white-space:nowrap;">🎆 預覽大獎演出</button>
+        </div>
+
+        <div class="game-grid">
+          ${GAMES.map((g) => `
+            <button type="button" class="game-card" data-tab="${g.tab}" data-sub="${g.sub || ''}" style="--card-a:${g.a};--card-b:${g.b};">
+              <span class="game-card-tag">${g.tag}</span>
+              <div class="game-card-icon">${g.icon}</div>
+              <div class="game-card-title">${g.title}</div>
+              <div class="game-card-desc">${g.desc}</div>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+    `;
+
+    container.querySelectorAll('.game-card').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        audio.btn();
+        const tab = btn.dataset.tab;
+        if (tab === 'stock') {
+          stockCtrl?.close();
+          stockMarket.reload();
+          stockCtrl = openStockTerminal(document.querySelector('#app-shell') || container, {
+            defaultLive: true,
+            onClose: () => {
+              stockCtrl = null;
+              render();
+            }
+          });
+          return;
+        }
+        const sub = btn.dataset.sub || undefined;
+        navigate(tab, sub);
+      });
+    });
+
+    const reliefBtn = container.querySelector('#lobby-relief-btn');
+    if (reliefBtn) {
+      reliefBtn.addEventListener('click', () => {
+        if (wallet.claimRelief()) {
+          audio.win();
+          showToast('已領取破產救濟金 +3,000 籌碼！', 'gold');
+        }
+      });
+    }
+
+    container.querySelector('#lobby-preview-fx-btn')?.addEventListener('click', () => {
+      audio.unlock();
+      pachinkoFX.playGrandPreview();
+    });
+  };
+
+  render();
+  unsubscribe = wallet.subscribe(render);
+}
+
+export function unmount() {
+  if (stockCtrl) {
+    stockCtrl.close();
+    stockCtrl = null;
+  }
+  if (unsubscribe) {
+    unsubscribe();
+    unsubscribe = null;
+  }
+}
