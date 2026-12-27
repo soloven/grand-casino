@@ -14,8 +14,10 @@ import './styles/xiangqi.css';
 import './styles/twMahjong.css';
 import './styles/diceZone.css';
 import './styles/tablet.css';
+import './styles/seniorScale.css';
 
 import { wallet } from './core/wallet.js';
+import { initFontScale, getFontScale, cycleFontScale, subscribeFontScale, FONT_SCALE_META } from './core/fontScale.js';
 import { audio, initAudioUnlock } from './core/audio.js';
 import { fx } from './core/fx.js';
 import { pachinkoFX } from './core/pachinkoFX.js';
@@ -72,6 +74,8 @@ const NAV_TABS = [
 let currentTab = 'lobby';
 let currentCasinoSub = 'slot';
 let activeModule = null;
+
+initFontScale();
 
 const appRoot = document.querySelector('#app');
 const isStandaloneMonopoly = new URLSearchParams(window.location.search).get('view') === 'monopoly25d';
@@ -134,6 +138,7 @@ appRoot.innerHTML = `
       </div>
       <div class="top-actions">
         <button type="button" class="relief-btn" id="top-relief-btn" aria-label="領取破產救濟金">🆘 +3,000</button>
+        <button type="button" class="font-scale-btn" id="top-font-btn" aria-label="切換字體大小：標準／大字／特大">字:特大</button>
         <button type="button" class="speed-btn" id="top-speed-btn" aria-label="切換演出速度">⚡標準</button>
         <button type="button" class="icon-btn burst-cfg-trigger" id="top-burst-btn" aria-label="全館爆率與倍率設定">🔥</button>
         <button type="button" class="icon-btn" id="top-fs-btn" aria-label="切換沉浸全螢幕">⛶</button>
@@ -190,6 +195,7 @@ const topProfileBtn = appRoot.querySelector('#top-profile-btn');
 const topProfAvEl = appRoot.querySelector('#top-prof-av');
 const topProfNameEl = appRoot.querySelector('#top-prof-name');
 const topReliefBtn = appRoot.querySelector('#top-relief-btn');
+const topFontBtn = appRoot.querySelector('#top-font-btn');
 const topSpeedBtn = appRoot.querySelector('#top-speed-btn');
 const topBurstBtn = appRoot.querySelector('#top-burst-btn');
 const topFsBtn = appRoot.querySelector('#top-fs-btn');
@@ -293,6 +299,22 @@ topReliefBtn.addEventListener('click', () => {
     showToast('已領取破產救濟金 +3,000 籌碼！東山再起！', 'gold');
   }
 });
+
+function updateFontBtnUI(scale = getFontScale()) {
+  if (!topFontBtn) return;
+  const meta = FONT_SCALE_META[scale] || FONT_SCALE_META.xlarge;
+  topFontBtn.textContent = meta.btnText;
+  topFontBtn.classList.toggle('is-xlarge', scale === 'xlarge');
+  topFontBtn.classList.toggle('is-large', scale === 'large');
+}
+topFontBtn?.addEventListener('click', () => {
+  audio.btn();
+  const next = cycleFontScale();
+  showToast(FONT_SCALE_META[next].toast, 'gold');
+  fx.resize();
+});
+subscribeFontScale(updateFontBtnUI);
+updateFontBtnUI();
 
 topSpeedBtn.addEventListener('click', () => {
   const mode = wallet.toggleFxSpeed();

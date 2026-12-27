@@ -1,4 +1,5 @@
 import { wallet } from '../core/wallet.js';
+import { getFontScale, setFontScale, subscribeFontScale, FONT_SCALE_META } from '../core/fontScale.js';
 import { audio } from '../core/audio.js';
 import { pachinkoFX } from '../core/pachinkoFX.js';
 import { stockMarket } from '../core/stockMarket.js';
@@ -208,6 +209,7 @@ const GAMES = [
 
 let unsubscribe = null;
 let unsubOnline = null;
+let unsubFont = null;
 let stockCtrl = null;
 
 export function mount(container, { navigate }) {
@@ -216,6 +218,7 @@ export function mount(container, { navigate }) {
     const vip = wallet.getVipInfo(s.maxBalance);
     const needRelief = wallet.canClaimRelief();
     const on = onlineService.getState();
+    const fs = getFontScale();
 
     container.innerHTML = `
       <div class="lobby-wrap">
@@ -229,6 +232,15 @@ export function mount(container, { navigate }) {
             <span class="lobby-presence-pill ${on.status === 'online' ? 'online' : ''}">
               ${on.status === 'online' ? `🟢 線上人數：${on.onlineCount} 人` : '🟡 離線單機'}
             </span>
+          </div>
+
+          <div class="lobby-font-bar" role="group" aria-label="全站字體大小切換">
+            <span class="lobby-font-lbl">👓 字體</span>
+            <div class="lobby-font-opts">
+              <button type="button" class="lobby-font-opt ${fs === 'normal' ? 'active' : ''}" data-fs="normal">標準</button>
+              <button type="button" class="lobby-font-opt ${fs === 'large' ? 'active' : ''}" data-fs="large">大字</button>
+              <button type="button" class="lobby-font-opt ${fs === 'xlarge' ? 'active' : ''}" data-fs="xlarge">特大</button>
+            </div>
           </div>
 
           <div class="lobby-jackpot-banner" id="lobby-jp-banner">
@@ -283,15 +295,15 @@ export function mount(container, { navigate }) {
         ${needRelief ? `
           <div class="lobby-relief-banner">
             <span>🆘 籌碼低於 500，可領取破產救濟金！</span>
-            <button type="button" class="btn-gold" id="lobby-relief-btn" style="padding:0 12px;font-size:12px;">領取 +3,000</button>
+            <button type="button" class="btn-gold lobby-relief-cta" id="lobby-relief-btn">領取 +3,000</button>
           </div>
         ` : ''}
 
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
           <div class="lobby-section-title">🎯 精選遊戲館（共 17 款）</div>
-          <div style="display:flex;gap:6px;">
-            <button type="button" class="btn-gold" id="lobby-lb-btn" style="padding:0 10px;font-size:12px;white-space:nowrap;">🏆 全服富豪榜</button>
-            <button type="button" class="btn-dark" id="lobby-preview-fx-btn" style="padding:0 10px;font-size:12px;white-space:nowrap;">🎆 預覽</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn-gold lobby-tool-btn" id="lobby-lb-btn">🏆 全服富豪榜</button>
+            <button type="button" class="btn-dark lobby-tool-btn" id="lobby-preview-fx-btn">🎆 預覽</button>
           </div>
         </div>
 
@@ -364,6 +376,14 @@ export function mount(container, { navigate }) {
       openLeaderboardModal(document.querySelector('#app-shell') || container);
     });
 
+    container.querySelectorAll('.lobby-font-opt').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        audio.btn();
+        const next = setFontScale(btn.dataset.fs);
+        showToast(FONT_SCALE_META[next].toast, 'gold');
+      });
+    });
+
     container.querySelector('#lobby-preview-fx-btn')?.addEventListener('click', () => {
       audio.unlock();
       pachinkoFX.playGrandPreview();
@@ -373,6 +393,7 @@ export function mount(container, { navigate }) {
   render();
   unsubscribe = wallet.subscribe(render);
   unsubOnline = onlineService.subscribe(render);
+  unsubFont = subscribeFontScale(render);
 }
 
 export function unmount() {
@@ -387,5 +408,9 @@ export function unmount() {
   if (unsubOnline) {
     unsubOnline();
     unsubOnline = null;
+  }
+  if (unsubFont) {
+    unsubFont();
+    unsubFont = null;
   }
 }

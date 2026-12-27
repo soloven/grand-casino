@@ -1,0 +1,873 @@
+/* ========== 👴 長輩友善・全站字體倍率與高對比視覺升級 ========== */
+/* 透過 <html data-font-scale="normal | large | xlarge"> 控制（預設 xlarge 特大） */
+
+/* ── 基礎切換鈕樣式（三種模式共用） ── */
+.font-scale-btn {
+  min-height: 44px;
+  min-width: 56px;
+  padding: 0 8px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1.5px solid rgba(250, 204, 21, 0.55);
+  color: #fef9c3;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.font-scale-btn.is-large {
+  background: linear-gradient(180deg, rgba(14, 165, 233, 0.45), rgba(3, 105, 161, 0.55));
+  border-color: #7dd3fc;
+  color: #fff;
+}
+
+.font-scale-btn.is-xlarge {
+  background: linear-gradient(180deg, #fde047, #d97706);
+  border-color: #fffbeb;
+  color: #1f1400;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.48);
+}
+
+.lobby-font-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  margin-bottom: 10px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1.5px solid rgba(250, 204, 21, 0.48);
+}
+
+.lobby-font-lbl {
+  font-size: 13px;
+  font-weight: 900;
+  color: #fff8e7;
+  white-space: nowrap;
+}
+
+.lobby-font-opts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  flex: 1;
+  max-width: 280px;
+}
+
+.lobby-font-opt {
+  min-height: 44px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  color: #f5f7fa;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.lobby-font-opt.active {
+  background: linear-gradient(180deg, #ffe78a, #f59e0b);
+  border-color: #fffbeb;
+  color: #1f1400;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.52);
+}
+
+.lobby-tool-btn,
+.lobby-relief-cta {
+  padding: 0 12px;
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* ── CSS 字體倍率變數（手機 < 600px） ── */
+:root[data-font-scale="large"] {
+  --fs-xs: 15px;
+  --fs-sm: 16px;
+  --fs-md: 17.5px;
+  --fs-lg: 20px;
+  --fs-xl: 23px;
+  --fs-2xl: 26px;
+  --text-muted: #f5f7fa;
+}
+
+:root[data-font-scale="xlarge"] {
+  --fs-xs: 16px;
+  --fs-sm: 17px;
+  --fs-md: 19px;
+  --fs-lg: 22px;
+  --fs-xl: 25px;
+  --fs-2xl: 28px;
+  --text-muted: #f5f7fa;
+}
+
+/* ── 平板螢幕再整體放大 1.2x ~ 1.3x ── */
+@media (min-width: 600px) {
+  :root[data-font-scale="large"] {
+    --fs-xs: 17.5px;
+    --fs-sm: 19px;
+    --fs-md: 21px;
+    --fs-lg: 24px;
+    --fs-xl: 28px;
+    --fs-2xl: 33px;
+  }
+
+  :root[data-font-scale="xlarge"] {
+    --fs-xs: 19px;
+    --fs-sm: 21px;
+    --fs-md: 23px;
+    --fs-lg: 27px;
+    --fs-xl: 31px;
+    --fs-2xl: 36px;
+  }
+}
+
+/* ── 大字 / 特大模式全站高對比與放大覆寫 ── */
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) body {
+  font-size: var(--fs-sm);
+}
+
+/* 高對比提亮所有偏暗說明文字 */
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) :is(
+  .text-muted,
+  .lobby-brand-sub,
+  .stat-label,
+  .vip-progress-meta,
+  .game-card-desc,
+  .xq-hub-sub,
+  .xq-mc-desc,
+  .dz-hub-sub,
+  .dz-mc-desc,
+  .burst-modal-sub,
+  .online-label,
+  .prof-sub,
+  .prof-preview-lbl,
+  .pko-select-hero p,
+  .pko-choice-card small,
+  .tower-map-sub,
+  .mono-log-card,
+  .pvp-mj-river-lbl,
+  .mj-zone-meta
+) {
+  color: #f5f7fa;
+  font-weight: 600;
+}
+
+/* 1. 頂部錢包列（手機自動換兩排不擠爆、平板單排寬敞） */
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .top-bar {
+  flex-wrap: wrap;
+  max-height: 132px;
+  padding: max(6px, env(safe-area-inset-top)) 8px 6px;
+  gap: 5px;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .top-left {
+  flex: 1 1 100%;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .top-actions {
+  flex: 1 1 100%;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .balance-pill {
+  min-height: 46px;
+  padding: 3px 12px;
+  gap: 1px;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .balance-coin {
+  font-size: 18px;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .balance-value {
+  font-size: var(--fs-lg);
+  font-weight: 900;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .bal-vip-sub {
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  color: #fff8e7;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .top-profile-pill {
+  min-height: 46px;
+  max-width: 54%;
+  padding: 0 11px;
+  gap: 5px;
+  font-size: var(--fs-xs);
+  font-weight: 800;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .top-prof-av {
+  font-size: 18px;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .top-bar.has-relief .top-prof-name {
+  display: inline;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) :is(.font-scale-btn, .speed-btn, .relief-btn) {
+  min-height: 44px;
+  padding: 0 8px;
+  font-size: var(--fs-xs);
+  font-weight: 800;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .icon-btn {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 20px;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .imm-balance-pill {
+  font-size: var(--fs-md);
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .imm-exit-btn {
+  font-size: var(--fs-xs);
+}
+
+@media (min-width: 600px) {
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .top-bar {
+    flex-wrap: nowrap;
+    max-height: 112px;
+    padding: max(8px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 8px max(14px, env(safe-area-inset-left));
+    gap: 10px;
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .top-left {
+    flex: 1 1 auto;
+    justify-content: flex-start;
+    gap: 12px;
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .top-actions {
+    flex: 0 0 auto;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .balance-pill {
+    min-height: 58px;
+    padding: 4px 18px;
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .balance-value {
+    font-size: var(--fs-xl);
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .top-profile-pill {
+    min-height: 54px;
+    max-width: 340px;
+    padding: 0 14px;
+    font-size: var(--fs-md);
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) :is(.font-scale-btn, .speed-btn, .relief-btn) {
+    min-height: 48px;
+    padding: 0 11px;
+    font-size: var(--fs-sm);
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .icon-btn {
+    min-width: 46px;
+    min-height: 46px;
+    font-size: 23px;
+  }
+}
+
+/* 平板直式（600px ~ 899px）：確保單列頂部列完整顯示暱稱不縮成「台...」 */
+@media (min-width: 600px) and (max-width: 899px) {
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .top-bar {
+    padding-left: 10px;
+    padding-right: 10px;
+    gap: 6px;
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .top-left {
+    gap: 6px;
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .top-actions {
+    gap: 5px;
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .balance-pill {
+    min-height: 50px;
+    padding: 3px 11px;
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .balance-value {
+    font-size: 22px;
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .bal-vip-sub {
+    font-size: 14px;
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .top-profile-pill {
+    min-height: 50px;
+    max-width: 220px;
+    padding: 0 10px;
+    font-size: 17px;
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) :is(.font-scale-btn, .speed-btn, .relief-btn) {
+    min-height: 46px;
+    min-width: 0;
+    padding: 0 9px;
+    font-size: 16px;
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .icon-btn {
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 20px;
+  }
+}
+
+/* 2. 全服在線人數・跑馬燈・彩金條 */
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .global-live-bar {
+  height: auto;
+  min-height: 36px;
+  padding: 4px 8px;
+  gap: 8px;
+  font-size: var(--fs-xs);
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) :is(.glb-online, .glb-marquee-text, .glb-jp) {
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  color: #fff8e7;
+}
+
+@media (min-width: 600px) {
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .global-live-bar {
+    min-height: 46px;
+    padding: 5px 14px;
+  }
+}
+
+/* 3. 底部 4 大導覽列與快速切換抽屜 */
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .bottom-nav {
+  max-height: 112px;
+  padding: 6px 8px max(8px, env(safe-area-inset-bottom));
+  gap: 6px;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .nav-btn {
+  min-height: 60px;
+  gap: 3px;
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  color: #f5f7fa;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .nav-btn .nav-icon {
+  font-size: 24px;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .casino-drawer {
+  bottom: calc(84px + env(safe-area-inset-bottom));
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .casino-drawer-head {
+  font-size: var(--fs-lg);
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .drawer-game-btn {
+  min-height: 52px;
+  font-size: var(--fs-md);
+  font-weight: 800;
+}
+
+@media (min-width: 600px) {
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .nav-btn {
+    min-height: 64px;
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .nav-btn .nav-icon {
+    font-size: 28px;
+  }
+}
+
+/* 4. 大廳（Lobby）長輩好讀重排 */
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .lobby-wrap {
+  gap: 14px;
+  padding: 12px;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .lobby-hero {
+  padding: 14px;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .lobby-online-row {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .lobby-profile-pill {
+  max-width: 100%;
+  min-height: 48px;
+  font-size: var(--fs-md);
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .lobby-presence-pill {
+  font-size: var(--fs-xs);
+  padding: 6px 12px;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .lobby-font-bar {
+  min-height: 56px;
+  padding: 6px 10px;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .lobby-font-lbl {
+  font-size: var(--fs-sm);
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .lobby-font-opt {
+  min-height: 46px;
+  font-size: var(--fs-sm);
+  font-weight: 900;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .lobby-jackpot-banner {
+  min-height: 60px;
+  padding: 12px 14px;
+  font-size: var(--fs-md);
+  flex-wrap: wrap;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .lobby-jackpot-banner b {
+  font-size: var(--fs-xl);
+  font-weight: 900;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) :is(.lobby-pvp-cta, .lobby-xq-cta, .lobby-dice-cta) {
+  min-height: 62px;
+  padding: 12px 14px;
+  font-size: var(--fs-lg);
+  font-weight: 800;
+  line-height: 1.32;
+  white-space: normal;
+  text-align: center;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .lobby-brand {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .lobby-brand h1 {
+  font-size: var(--fs-xl);
+  white-space: normal;
+  line-height: 1.2;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .lobby-brand-sub {
+  font-size: var(--fs-xs);
+  color: #f5f7fa;
+  font-weight: 600;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .vip-badge {
+  font-size: var(--fs-xs);
+  padding: 6px 12px;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .lobby-stats {
+  gap: 8px;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .stat-box {
+  padding: 10px 6px;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .stat-label {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: #f5f7fa;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .stat-val {
+  font-size: clamp(18px, 4.8vw, var(--fs-xl));
+  font-weight: 900;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .vip-progress-meta {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: #f5f7fa;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .lobby-relief-banner {
+  font-size: var(--fs-sm);
+  flex-wrap: wrap;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) :is(.lobby-relief-cta, .lobby-tool-btn) {
+  min-height: 48px;
+  padding: 0 14px;
+  font-size: var(--fs-md);
+  font-weight: 800;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .lobby-section-title {
+  font-size: var(--fs-lg);
+  font-weight: 900;
+}
+
+/* 手機版精選遊戲館：單欄橫向大卡片（左大圖示、右三列零重疊：標籤 → 大標題 → 說明） */
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .game-grid {
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .game-card {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  grid-template-rows: auto auto auto;
+  column-gap: 12px;
+  row-gap: 3px;
+  align-items: center;
+  min-height: 102px;
+  padding: 13px 14px;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .game-card-icon {
+  grid-column: 1;
+  grid-row: 1 / 4;
+  font-size: 42px;
+  margin: 0;
+  text-align: center;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .game-card-tag {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: start;
+  position: static;
+  font-size: var(--fs-xs);
+  padding: 2px 10px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .game-card-title {
+  grid-column: 2;
+  grid-row: 2;
+  font-size: var(--fs-lg);
+  font-weight: 900;
+  margin: 0;
+  padding-right: 0;
+  color: #ffffff;
+  line-height: 1.2;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .game-card-desc {
+  grid-column: 2;
+  grid-row: 3;
+  font-size: var(--fs-xs);
+  color: #fff8e7;
+  font-weight: 600;
+  line-height: 1.38;
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 平板版精選遊戲館：寬敞雙欄大卡片 */
+@media (min-width: 600px) {
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .game-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .game-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    min-height: 186px;
+    padding: 20px;
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .game-card-tag {
+    position: static;
+    max-width: none;
+    font-size: var(--fs-xs);
+    padding: 4px 12px;
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .game-card-icon {
+    font-size: 48px;
+    margin-top: 6px;
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .game-card-title {
+    font-size: var(--fs-lg);
+    padding-right: 0;
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .game-card-desc {
+    font-size: var(--fs-xs);
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    line-height: 1.42;
+    color: #fff8e7;
+    font-weight: 600;
+  }
+}
+
+/* 5. 麻將特大字與超大圓形吃碰槓胡按鈕 */
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) :is(
+  .twm-wind-pill,
+  .twm-stake-txt,
+  .twm-streak-pill,
+  .twm-face-btn,
+  .twm-tenpai-btn,
+  .twm-compass-bar,
+  .twm-status-line,
+  .twm-name,
+  .twm-side-name,
+  .twm-cnt-sub,
+  .twm-wind-tag,
+  .twm-dealer-tag,
+  .twm-ai-tag,
+  .twm-tenpai-hint,
+  .twm-act-timer
+) {
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  color: #fff8e7;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .twm-stake-txt {
+  white-space: normal;
+  line-height: 1.1;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .twm-name {
+  max-width: 165px;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .twm-mid-grid {
+  grid-template-columns: 74px minmax(0, 1fr) 74px;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .twm-side-name {
+  max-width: 100%;
+  white-space: normal;
+  line-height: 1.15;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) :is(.twm-act-btn, .mj-action-bar button) {
+  min-height: 56px;
+  padding: 0 22px;
+  border-radius: 999px;
+  font-size: clamp(24px, 3vw, 28px);
+  font-weight: 900;
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.55);
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .twm-river-grid > span:not(.twm-tile-sm) {
+  font-size: var(--fs-xs) !important;
+  color: #fff8e7 !important;
+  font-weight: 700;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) :is(.twm-settle-row, .twm-delta-chip, .twm-tp-head, .twm-tp-item, .twm-rev-head) {
+  font-size: var(--fs-sm);
+  color: #fff8e7;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .twm-peek-bar button {
+  min-height: 50px;
+  font-size: var(--fs-md);
+  font-weight: 800;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) :is(.mj-status, .mj-tenpai-hint, .mj-ai-wallet-pill) {
+  font-size: var(--fs-xs);
+  color: #fff8e7;
+  font-weight: 800;
+}
+
+/* 手機直式麻將高度緊湊防擠出底部導覽列 */
+@media (max-width: 599px) {
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .twm-table {
+    padding: 4px;
+    gap: 3px;
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .twm-topbar {
+    min-height: 38px;
+    padding: 2px 4px;
+    flex-wrap: wrap;
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .twm-opp-top {
+    padding: 2px 6px;
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .twm-my-bar {
+    padding: 2px 5px;
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .twm-hand-wrap {
+    gap: 3px;
+    padding: 2px 1px 1px;
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .twm-hand-row {
+    min-height: 48px;
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .twm-hand-btn {
+    height: 48px;
+    min-height: 46px;
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .twm-tenpai-hint {
+    white-space: normal;
+    line-height: 1.15;
+  }
+}
+
+@media (min-width: 600px) {
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .twm-mid-grid {
+    grid-template-columns: clamp(150px, 18.5vw, 200px) minmax(0, 1fr) clamp(150px, 18.5vw, 200px);
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .twm-name {
+    max-width: 280px;
+  }
+}
+
+/* 6. 象棋專區・骰子專區・2.5D 台灣大富翁・彈窗與全站其他遊戲 */
+@media (max-width: 599px) {
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) :is(.xq-hub-grid, .dz-hub-grid) {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) :is(.xq-ante-bar, .dz-ante-bar) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  :root:is([data-font-scale="large"], [data-font-scale="xlarge"]) :is(.xq-ante-chips, .dz-ante-chips) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) :is(.xq-hub-title, .dz-hub-title, .pvp-title, .stk-title, .tower-map-title, .pko-select-hero h2) {
+  font-size: var(--fs-xl);
+  font-weight: 900;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) :is(.xq-mc-title, .dz-mc-title, .pko-choice-card strong) {
+  font-size: var(--fs-lg);
+  font-weight: 900;
+  color: #ffffff;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) :is(
+  .xq-mc-desc, .xq-hub-sub, .xq-ante-lbl, .xq-log, .xq-timer-pill, .xq-mc-tag,
+  .dz-mc-desc, .dz-hub-sub, .dz-ante-lbl, .dz-mc-tag,
+  .pko-select-hero p, .pko-sec-label, .pko-choice-card small, .pko-tag,
+  .tower-map-sub, .adv-stage-bar, .mono-log-card
+) {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: #fff8e7;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) :is(
+  .xq-mc-btn, .xq-ante-btn, .xq-btn-sm, .xq-act-btn, .xq-diff-btn, .xq-opt-pill,
+  .dz-mc-btn, .dz-ante-btn, .dz-icon-btn, .dz-cta
+) {
+  min-height: 48px;
+  font-size: var(--fs-md);
+  font-weight: 800;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) :is(.xq-turn-banner, .dz-status, .dz-banner, .bj-center-msg, .bj-zone-label, .bj-bet-summary) {
+  font-size: var(--fs-md);
+  font-weight: 900;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) :is(.xq-check-banner, .big-win-title, .big-win-amount) {
+  font-size: var(--fs-2xl);
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) :is(.m25-btn-back, .m25-wallet-pill, .m25-pchip) {
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  color: #fff8e7;
+}
+
+/* 所有彈窗、結算與提示 */
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) :is(.modal-title, .burst-modal-title, .online-modal-title) {
+  font-size: var(--fs-xl);
+  font-weight: 900;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) :is(
+  .modal-actions button,
+  .burst-modal-actions button,
+  .online-modal-actions button,
+  .table-result-actions button,
+  .table-peek-bar button,
+  .bj-action-row button,
+  .chip-btn,
+  .mary-gamble-bar button,
+  .mary-actions button,
+  .mono-bottom-controls button
+) {
+  min-height: 52px;
+  font-size: var(--fs-md);
+  font-weight: 800;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) :is(
+  .online-input, .online-label, .online-status-line, .prof-sub, .prof-preview-lbl,
+  .lb-row, .lb-my-rank, .burst-slider-head, .burst-preset-btn strong, .toast,
+  .mary-bet-meta, .mary-bet-val, .pko-ball-pill, .pko-mini-btn, .pko-console-top button,
+  .cp-hud-left, .cp-sub-text, .cp-mult-pill, .pbm-pad, .pbm-cabinet-title
+) {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .toast {
+  font-size: var(--fs-sm);
+  padding: 9px 16px;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) :is(.mj-mode-tab, .pk-count-btn, .sev-ante-btn, .pk-bank-btn, .sev-cta-btn) {
+  min-height: 48px;
+  font-size: var(--fs-sm);
+  font-weight: 800;
+}
+
+:root:is([data-font-scale="large"], [data-font-scale="xlarge"]) .cp-fire-btn {
+  font-size: var(--fs-lg);
+}

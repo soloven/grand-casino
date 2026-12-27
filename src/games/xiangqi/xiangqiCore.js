@@ -447,23 +447,30 @@ export function drawWoodPiece(ctx, x, y, r, piece, { faceDown = false, selected 
 
   // 雙層陰刻圓圈
   ctx.strokeStyle = innerStroke;
+  const fs = typeof document !== 'undefined' ? document.documentElement?.dataset?.fontScale : 'normal';
+  const isBig = fs === 'large' || fs === 'xlarge';
+  const ringOuter = isBig ? r * 0.84 : r * 0.77;
+  const ringInner = isBig ? r * 0.77 : r * 0.68;
+  const fontScale = fs === 'xlarge' ? 1.24 : fs === 'large' ? 1.16 : 1.08;
+  const drawInk = isBig ? (piece.side === 'r' ? '#b91c1c' : '#090d16') : ink;
+
   ctx.lineWidth = Math.max(1.2, r * 0.075);
   ctx.beginPath();
-  ctx.arc(x, y, r * 0.77, 0, Math.PI * 2);
+  ctx.arc(x, y, ringOuter, 0, Math.PI * 2);
   ctx.stroke();
 
   ctx.lineWidth = Math.max(0.7, r * 0.035);
   ctx.beginPath();
-  ctx.arc(x, y, r * 0.68, 0, Math.PI * 2);
+  ctx.arc(x, y, ringInner, 0, Math.PI * 2);
   ctx.stroke();
 
   // 立體陰刻文字
-  ctx.font = `900 ${Math.round(r * 1.08)}px "KaiTi", "DFKai-SB", "BiauKai", "Noto Serif TC", serif`;
+  ctx.font = `900 ${Math.round(r * fontScale)}px "KaiTi", "DFKai-SB", "BiauKai", "Noto Serif TC", serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(255, 250, 235, 0.65)';
+  ctx.fillStyle = 'rgba(255, 250, 235, 0.72)';
   ctx.fillText(pieceChar(piece), x + 0.8, y + r * 0.06 + 0.8);
-  ctx.fillStyle = ink;
+  ctx.fillStyle = drawInk;
   ctx.fillText(pieceChar(piece), x, y + r * 0.05);
 
   // 高光反光點
