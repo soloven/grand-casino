@@ -24,7 +24,21 @@ const PROFILE_KEY = 'grand_casino_profile_v1';
 const TAB_KEY = 'gc_presence_tab_id';
 const BASE_JACKPOT = 50000;
 
-export const AVATAR_CHOICES = ['😎', '🥟', '👑', '🐯', '🦊', '🐱', '🐉', '💎', '🎰', '🃏', '🤖', '🌟'];
+export const AVATAR_CHOICES = ['😎', '🥟', '🦊', '👑', '🐉', '🐱', '🍀', '🎲', '🐯', '💎', '🎰', '🌟'];
+
+const RAND_PREFIX = ['夜市', '三峽', '九份', '澳門', '黃金', '逢甲', '台北', '高雄', '霓虹', '暴富'];
+const RAND_SUFFIX = ['賭神', '雀聖', '財神', '大亨', '神手', '金餃', '千金', '發財', '小開', '至尊'];
+
+export function generateRandomNickname() {
+  const pre = RAND_PREFIX[Math.floor(Math.random() * RAND_PREFIX.length)];
+  const suf = RAND_SUFFIX[Math.floor(Math.random() * RAND_SUFFIX.length)];
+  const withNum = Math.random() < 0.65 ? String(10 + Math.floor(Math.random() * 89)) : '';
+  return clampNickname(`${pre}${suf}${withNum}`);
+}
+
+function clampNickname(raw) {
+  return Array.from(String(raw ?? '').trim()).slice(0, 12).join('');
+}
 
 function getTabId() {
   try {
@@ -44,10 +58,13 @@ function loadProfile() {
     const raw = localStorage.getItem(PROFILE_KEY);
     if (raw) {
       const p = JSON.parse(raw);
+      const hasCustom = Boolean(p.hasCustomNickname ?? p.customized);
       return {
-        nickname: String(p.nickname || '').trim().slice(0, 12) || `賭神#${1000 + Math.floor(Math.random() * 8999)}`,
+        nickname: clampNickname(p.nickname) || `賭神#${1000 + Math.floor(Math.random() * 8999)}`,
         avatar: AVATAR_CHOICES.includes(p.avatar) ? p.avatar : '😎',
-        customized: Boolean(p.customized),
+        hasCustomNickname: hasCustom,
+        customized: hasCustom,
+        updatedAt: Number(p.updatedAt) || 0,
         marqueeHidden: Boolean(p.marqueeHidden)
       };
     }
@@ -57,7 +74,9 @@ function loadProfile() {
   const fresh = {
     nickname: `賭神#${1000 + Math.floor(Math.random() * 8999)}`,
     avatar: '😎',
+    hasCustomNickname: false,
     customized: false,
+    updatedAt: 0,
     marqueeHidden: false
   };
   saveProfile(fresh);
@@ -67,6 +86,7 @@ function loadProfile() {
 function saveProfile(p) {
   try {
     localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
+    localStorage.setItem('hasCustomNickname', p.hasCustomNickname ? 'true' : 'false');
   } catch {
     // 忽略儲存錯誤
   }
@@ -137,13 +157,27 @@ async function performInitialUserSync() {
           updatedAt: rUpd
         });
       }
-      if (remote.profile && typeof remote.profile === 'object' && !profile.customized) {
-        profile = {
-          ...profile,
-          nickname: String(remote.profile.nickname || profile.nickname).slice(0, 12),
-          avatar: AVATAR_CHOICES.includes(remote.profile.avatar) ? remote.profile.avatar : profile.avatar
-        };
-        saveProfile(profile);
+      if (remote.profile && typeof remote.profile === 'object') {
+        const remoteUpd = Number(remote.profile.updatedAt) || 0;
+        const remoteCustom = Boolean(remote.profile.hasCustomNickname ?? remote.profile.customized);
+        const shouldAdoptRemote =
+          (!profile.hasCustomNickname && (remoteCustom || remoteUpd > (profile.updatedAt || 0)))
+          || (remoteCustom && remoteUpd > (profile.updatedAt || 0));
+        if (shouldAdoptRemote) {
+          const rName = clampNickname(remote.profile.nickname);
+          if (rName) {
+            profile = {
+              ...profile,
+              nickname: rName,
+              avatar: AVATAR_CHOICES.includes(remote.profile.avatar) ? remote.profile.avatar : profile.avatar,
+              hasCustomNickname: remoteCustom || profile.hasCustomNickname,
+              customized: remoteCustom || profile.hasCustomNickname,
+              updatedAt: remoteUpd
+            };
+            saveProfile(profile);
+            emit();
+          }
+        }
       }
     }
     await flushWalletSync();
@@ -175,7 +209,9 @@ async function flushWalletSync() {
       updatedAt: w.updatedAt || Date.now(),
       profile: {
         nickname: profile.nickname,
-        avatar: profile.avatar
+        avatar: profile.avatar,
+        hasCustomNickname: Boolean(profile.hasCustomNickname),
+        updatedAt: profile.updatedAt || Date.now()
       }
     });
   } catch {
@@ -290,19 +326,27 @@ async function tryClaimGlobalJackpot({ game = '娛樂城', chance = 0.25 } = {})
 }
 
 function updateProfile({ nickname, avatar } = {}) {
-  const cleanName = String(nickname ?? profile.nickname).trim().slice(0, 12) || profile.nickname;
+  const rawName = clampNickname(nickname);
+  if (!rawName) {
+    return { ok: false, error: '請輸入暱稱' };
+  }
   const cleanAvatar = AVATAR_CHOICES.includes(avatar) ? avatar : profile.avatar;
+  const now = Date.now();
   profile = {
     ...profile,
-    nickname: cleanName,
+    nickname: rawName,
     avatar: cleanAvatar,
-    customized: true
+    hasCustomNickname: true,
+    customized: true,
+    updatedAt: now
   };
   saveProfile(profile);
   if (status === 'online' && db && uid) {
     update(ref(db, `users/${uid}/profile`), {
       nickname: profile.nickname,
-      avatar: profile.avatar
+      avatar: profile.avatar,
+      hasCustomNickname: true,
+      updatedAt: now
     }).catch(() => {});
     if (presenceRef) {
       update(presenceRef, {
@@ -310,9 +354,10 @@ function updateProfile({ nickname, avatar } = {}) {
         avatar: profile.avatar
       }).catch(() => {});
     }
+    flushWalletSync();
   }
   emit();
-  return { ...profile };
+  return { ok: true, profile: { ...profile } };
 }
 
 function toggleMarqueeHidden() {
@@ -338,30 +383,50 @@ function subscribeLeaderboard(cb) {
   if (status !== 'online' || !db) {
     buildFallback();
     const unsubW = wallet.subscribe(() => buildFallback());
-    return () => unsubW();
+    const unsubP = () => listeners.delete(buildFallback);
+    listeners.add(buildFallback);
+    return () => { unsubW(); unsubP(); };
   }
+
+  let lastRows = null;
+  const emitRows = (rows) => {
+    const w = wallet.getState();
+    const patched = rows.map((r) => (
+      r.uid === uid
+        ? { ...r, nickname: profile.nickname, avatar: profile.avatar }
+        : r
+    ));
+    patched.sort((a, b) => b.balance - a.balance);
+    const list = patched.map((r, i) => ({ ...r, rank: i + 1 }));
+    const myIdx = list.findIndex((r) => r.uid === uid);
+    const me = myIdx >= 0
+      ? list[myIdx]
+      : { uid: uid || 'local', nickname: profile.nickname, avatar: profile.avatar, balance: w.balance, rank: '20+' };
+    cb({ list, myRank: me.rank, me, offline: false });
+  };
+  const onProfileChange = () => {
+    if (lastRows) emitRows(lastRows);
+  };
+  listeners.add(onProfileChange);
 
   try {
     const q = query(ref(db, 'users'), orderByChild('balance'), limitToLast(20));
     const unsub = onValue(q, (snap) => {
       const raw = snap.val() || {};
-      const rows = Object.entries(raw).map(([id, data]) => ({
+      lastRows = Object.entries(raw).map(([id, data]) => ({
         uid: id,
-        nickname: String(data?.profile?.nickname || '神秘賭客').slice(0, 12),
+        nickname: clampNickname(data?.profile?.nickname || '神秘賭客') || '神秘賭客',
         avatar: AVATAR_CHOICES.includes(data?.profile?.avatar) ? data.profile.avatar : '😎',
         balance: Number.isFinite(data?.balance) ? Math.floor(data.balance) : 0
       }));
-      rows.sort((a, b) => b.balance - a.balance);
-      const list = rows.map((r, i) => ({ ...r, rank: i + 1 }));
-      const myIdx = list.findIndex((r) => r.uid === uid);
-      const w = wallet.getState();
-      const me = myIdx >= 0
-        ? list[myIdx]
-        : { uid: uid || 'local', nickname: profile.nickname, avatar: profile.avatar, balance: w.balance, rank: '20+' };
-      cb({ list, myRank: me.rank, me, offline: false });
+      emitRows(lastRows);
     }, () => buildFallback());
-    return unsub;
+    return () => {
+      listeners.delete(onProfileChange);
+      unsub();
+    };
   } catch {
+    listeners.delete(onProfileChange);
     buildFallback();
     return () => {};
   }
@@ -370,6 +435,14 @@ function subscribeLeaderboard(cb) {
 async function init() {
   if (initialized) return;
   initialized = true;
+
+  // 監聽跨視窗（主廳 ↔ ?view=monopoly25d）個人檔案即時同步
+  window.addEventListener('storage', (e) => {
+    if (e.key === PROFILE_KEY && e.newValue) {
+      profile = loadProfile();
+      emit();
+    }
+  });
 
   // 監聽錢包變動（1.5 秒節流寫入雲端）與押注 2% 共池提撥
   wallet.subscribe((_snap, meta) => {
@@ -473,6 +546,7 @@ async function init() {
 export const onlineService = {
   init,
   getState,
+  getProfile: () => ({ ...profile }),
   subscribe(fn) {
     listeners.add(fn);
     return () => listeners.delete(fn);

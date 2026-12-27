@@ -17,7 +17,18 @@ import {
 import { stockMarket, STOCK_DEFS, STOCK_ECONOMY_CONFIG } from '../../core/stockMarket.js';
 import { openStockTerminal } from '../../components/stockTerminal.js';
 import { lcdStage } from '../../core/lcdStage.js';
+import { onlineService } from '../../core/onlineService.js';
+import { openProfileModal } from '../../components/onlineModals.js';
 import { AI_BANKROLL_OPTIONS, getProfileByIndex } from '../../core/aiRoster.js';
+
+function esc(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 import { fmt, createTimers, showToast } from '../../core/ui.js';
 import { GODS, GOD_IDS, CARDS, CARD_IDS, HSR_IDS, TUNNEL_PAIR, TUNNEL_TOLL, FATE_GOOD, FATE_BAD, randomCardId } from './data.js';
 import { createTaiwanMapRenderer } from './mapRenderer.js';
@@ -109,6 +120,7 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
 
   const getState = () => monopolySync.getState();
   const getAiProf = () => getProfileByIndex(getState().aiProfileIdx);
+  const getPlayerProfile = () => onlineService.getState().profile;
 
   function getAiList() {
     const ms = getState();
@@ -412,11 +424,14 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
     const ais = getAiList();
     const fmtK = (v) => (v >= 10000 ? `${(v / 1000).toFixed(1)}k` : (v >= 1000 ? `${(v / 1000).toFixed(v % 1000 === 0 ? 0 : 1)}k` : fmt(v)));
 
+    const pProf = getPlayerProfile();
     const pGod = ms.playerGod ? GODS[ms.playerGod.id] : null;
     const shieldIcon = ms.duelShield > 0 ? '🛡️' : '';
     const pStreak = ms.playerDuelStreak >= 2 ? `🔥${ms.playerDuelStreak}` : '';
     const pStkIcon = pStockVal > 0 ? '📈' : '';
-    const pTxt = `👑$${fmtK(pNet)} 🏠${countProps(ms, 'player')}${pStkIcon}${pGod ? ` ${pGod.icon}${ms.playerGod.turns}` : ''}${ms.playerTurtle > 0 ? ` 🐢${ms.playerTurtle}` : ''}${pStreak}${shieldIcon}`;
+    const pTxt = `${pProf.avatar}${pProf.nickname} $${fmtK(pNet)} 🏠${countProps(ms, 'player')}${pStkIcon}${pGod ? ` ${pGod.icon}${ms.playerGod.turns}` : ''}${ms.playerTurtle > 0 ? ` 🐢${ms.playerTurtle}` : ''}${pStreak}${shieldIcon}`;
+    chipPEl.title = `${pProf.avatar} ${pProf.nickname}（點擊編輯暱稱與頭像）`;
+    chipPEl.style.cursor = 'pointer';
 
     let pSpan = chipPEl.querySelector('.m25-pchip-txt');
     if (!pSpan) {
@@ -492,7 +507,8 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
     const prop = ms.properties[t.id];
     const godHere = ms.mapGods.find((g) => g.tileId === t.id);
     const hasBlock = Boolean(ms.roadblocks[t.id]);
-    const ownerTxt = !prop ? '無主空地' : prop.owner === 'player' ? '🧑 你' : `${getAiProf().icon} ${getAiProf().name}`;
+    const pProf = getPlayerProfile();
+    const ownerTxt = !prop ? '無主空地' : prop.owner === 'player' ? `${esc(pProf.avatar)} ${esc(pProf.nickname)}` : `${getAiProf().icon} ${getAiProf().name}`;
     openModal(`
       <div class="m25-m-title">${t.icon} ${t.name} <small style="color:${t.color};">[${t.region}]</small></div>
       <div class="m25-m-body">
@@ -645,7 +661,7 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
         <div class="m25-m-body">選擇目標，使其接下來 <b>2 回合只走 1 步</b>：</div>
         <div class="m25-m-actions" style="flex-direction:column;">
           <button type="button" class="btn-crimson" id="m25-t-ai">${getAiProf().icon} 對「${getAiProf().name}」施放</button>
-          <button type="button" class="btn-emerald" id="m25-t-me">🧑 對「自己」施放（精準踩格）</button>
+          <button type="button" class="btn-emerald" id="m25-t-me">${esc(getPlayerProfile().avatar)} 對「${esc(getPlayerProfile().nickname)}」施放（精準踩格）</button>
           <button type="button" class="btn-dark" id="m25-t-no">取消</button>
         </div>
       `, (el) => {
@@ -870,7 +886,7 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
     });
     if (god.good) audio.kyuin();
     else audio.povertyHaunt();
-    showBanner(`${god.icon} ${god.name}附身！`, `${who === 'player' ? '你' : getAiProf().name}：${god.quote}`, god.color);
+    showBanner(`${god.icon} ${god.name}附身！`, `${who === 'player' ? esc(getPlayerProfile().nickname) : getAiProf().name}：${god.quote}`, god.color);
   }
 
   function applyStartOfTurnGod(who) {
@@ -1126,7 +1142,7 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
       if (getState().roadblocks[pos]) {
         monopolySync.update((d) => { delete d.roadblocks[pos]; });
         audio.mechStop(2);
-        showBanner('🚧 撞上路障！', `${who === 'player' ? '你' : getAiProf().name}被迫停在【${TILES[pos].name}】`, '#facc15');
+        showBanner('🚧 撞上路障！', `${who === 'player' ? esc(getPlayerProfile().nickname) : getAiProf().name}被迫停在【${TILES[pos].name}】`, '#facc15');
         break;
       }
 
@@ -1661,6 +1677,11 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
     openNewGameSetupModal();
   });
   stockBtn?.addEventListener('click', () => openStockOverlay());
+  chipPEl?.addEventListener('click', () => {
+    if (busy || duelCtrl || stockCtrl) return;
+    audio.btn();
+    openProfileModal(root);
+  });
   duelRuleBtn?.addEventListener('click', () => {
     if (busy || duelCtrl || modalEl || stockCtrl) return;
     audio.btn();
@@ -1692,6 +1713,7 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
   const unsubMono = monopolySync.subscribe(() => syncUI());
   const unsubWallet = wallet.subscribe(() => syncUI());
   const unsubStock = stockMarket.subscribe(() => syncUI());
+  const unsubOnline = onlineService.subscribe(() => syncUI());
 
   syncUI();
   renderer.focusOverview();
@@ -1707,6 +1729,7 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
       unsubMono();
       unsubWallet();
       unsubStock();
+      unsubOnline();
       renderer.destroy();
     }
   };

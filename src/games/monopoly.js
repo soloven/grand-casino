@@ -8,15 +8,26 @@ import {
   stepsToDestination
 } from '../core/monopolySync.js';
 import { stockMarket } from '../core/stockMarket.js';
+import { onlineService } from '../core/onlineService.js';
 import { AI_BANKROLL_OPTIONS, getProfileByIndex } from '../core/aiRoster.js';
 import { fmt } from '../core/ui.js';
 import { GODS } from './monopoly/data.js';
 import { mountMonopoly25D } from './monopoly/gameView.js';
 
+function esc(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 let containerRef = null;
 let unsubMono = null;
 let unsubWallet = null;
 let unsubStock = null;
+let unsubOnline = null;
 let overlayCtrl = null;
 let overlayEl = null;
 
@@ -64,11 +75,12 @@ function render() {
   const dist = stepsToDestination(ms.playerPos, ms.destinationId);
   const aiCount = Math.max(1, (ms.playerCount || 2) - 1);
   const aiList = Array.isArray(ms.ais) && ms.ais.length > 0 ? ms.ais : [getProfileByIndex(ms.aiProfileIdx)];
+  const pProf = onlineService.getState().profile;
 
   containerRef.innerHTML = `
     <div class="m25-launcher-wrap">
       <div class="m25-launcher-card">
-        <span class="m25-l-badge">🏝️ 台灣 28 格環島 · 大富翁 4 系統</span>
+        <span class="m25-l-badge">🏝️ ${esc(pProf.avatar)} ${esc(pProf.nickname)} 的環島進度 · 28 格</span>
         <div class="m25-l-title">2.5D 台灣環島大富翁</div>
         <div class="m25-l-sub">
           支援 <b>2～4 人同棋盤多色棋子</b>、4 大高鐵站瞬移、<br/>
@@ -151,6 +163,7 @@ export function mount(container) {
   unsubMono = monopolySync.subscribe(() => { if (!overlayEl) render(); });
   unsubWallet = wallet.subscribe(() => { if (!overlayEl) render(); });
   unsubStock = stockMarket.subscribe(() => { if (!overlayEl) render(); });
+  unsubOnline = onlineService.subscribe(() => { if (!overlayEl) render(); });
   render();
 }
 
@@ -158,6 +171,7 @@ export function unmount() {
   if (unsubMono) { unsubMono(); unsubMono = null; }
   if (unsubWallet) { unsubWallet(); unsubWallet = null; }
   if (unsubStock) { unsubStock(); unsubStock = null; }
+  if (unsubOnline) { unsubOnline(); unsubOnline = null; }
   if (overlayCtrl) { overlayCtrl.unmount(); overlayCtrl = null; }
   if (overlayEl) { overlayEl.remove(); overlayEl = null; }
   containerRef = null;

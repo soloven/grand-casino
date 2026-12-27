@@ -107,13 +107,20 @@ appRoot.innerHTML = `
       <button type="button" class="imm-exit-btn" id="imm-exit-btn">✕ 退出全螢幕</button>
     </div>
 
-    <header class="top-bar">
+    <header class="top-bar" id="top-bar">
       <div class="top-left">
         <div class="balance-pill" title="共用虛擬籌碼餘額">
-          <span class="balance-coin">🪙</span>
-          <span class="balance-value" id="top-balance">10,000</span>
+          <span class="bal-main">
+            <span class="balance-coin">🪙</span>
+            <span class="balance-value" id="top-balance">10,000</span>
+          </span>
+          <span class="bal-vip-sub" id="top-vip">🎟️ VIP 1</span>
         </div>
-        <div class="vip-badge" id="top-vip">🎟️ VIP 1</div>
+        <button type="button" class="top-profile-pill" id="top-profile-btn" aria-label="編輯玩家暱稱與頭像" title="點擊編輯暱稱與頭像">
+          <span class="top-prof-av" id="top-prof-av">😎</span>
+          <span class="top-prof-name" id="top-prof-name">賭神</span>
+          <span class="top-prof-edit">✏️</span>
+        </button>
       </div>
       <div class="top-actions">
         <button type="button" class="relief-btn" id="top-relief-btn" aria-label="領取破產救濟金">🆘 +3,000</button>
@@ -165,9 +172,13 @@ const mainStage = appRoot.querySelector('#main-stage');
 const drawerEl = appRoot.querySelector('#casino-drawer');
 const drawerBackdropEl = appRoot.querySelector('#casino-drawer-backdrop');
 const drawerCloseBtn = appRoot.querySelector('#casino-drawer-close');
+const topBarEl = appRoot.querySelector('#top-bar');
 const topBalanceEl = appRoot.querySelector('#top-balance');
 const immBalanceEl = appRoot.querySelector('#imm-balance-val');
 const topVipEl = appRoot.querySelector('#top-vip');
+const topProfileBtn = appRoot.querySelector('#top-profile-btn');
+const topProfAvEl = appRoot.querySelector('#top-prof-av');
+const topProfNameEl = appRoot.querySelector('#top-prof-name');
 const topReliefBtn = appRoot.querySelector('#top-relief-btn');
 const topSpeedBtn = appRoot.querySelector('#top-speed-btn');
 const topBurstBtn = appRoot.querySelector('#top-burst-btn');
@@ -195,7 +206,9 @@ function updateHeader(snapshot = wallet.getState()) {
   if (immBalanceEl) immBalanceEl.textContent = balText;
   topVipEl.textContent = `${vip.current.icon} ${vip.current.short}`;
   topVipEl.title = vip.current.name;
-  topReliefBtn.classList.toggle('active', wallet.canClaimRelief());
+  const canRelief = wallet.canClaimRelief();
+  topReliefBtn.classList.toggle('active', canRelief);
+  topBarEl?.classList.toggle('has-relief', canRelief);
   topSpeedBtn.textContent = isTurbo ? '⚡極速' : '⚡標準';
   topSpeedBtn.classList.toggle('turbo', isTurbo);
   topMuteBtn.textContent = snapshot.muted ? '🔇' : '🔊';
@@ -255,6 +268,11 @@ function navigate(tab, sub) {
 }
 
 // 綁定頂部按鈕
+topProfileBtn?.addEventListener('click', () => {
+  audio.btn();
+  openProfileModal(shellEl);
+});
+
 topReliefBtn.addEventListener('click', () => {
   if (wallet.claimRelief()) {
     audio.win();
@@ -342,6 +360,11 @@ window.addEventListener('resize', () => {
 
 // 訂閱共用錢包與全服連線狀態
 function updateGlobalBar(o = onlineService.getState()) {
+  if (o.profile) {
+    if (topProfAvEl) topProfAvEl.textContent = o.profile.avatar;
+    if (topProfNameEl) topProfNameEl.textContent = o.profile.nickname;
+    if (topProfileBtn) topProfileBtn.title = `${o.profile.avatar} ${o.profile.nickname}（點擊編輯暱稱與頭像）`;
+  }
   if (!globalLiveBar) return;
   globalLiveBar.classList.toggle('collapsed', Boolean(o.profile?.marqueeHidden));
   if (topOnlineBadge) {
@@ -387,4 +410,18 @@ updateGlobalBar();
 wallet.subscribe(updateHeader);
 updateHeader();
 navigate('lobby');
+
+// 首次進場尚未自訂過暱稱時，溫和自動彈出取名視窗
+let promptDismissed = false;
+try { promptDismissed = Boolean(sessionStorage.getItem('gc_nickname_prompt_dismissed')); } catch {}
+if (!onlineService.getState().profile.hasCustomNickname && !promptDismissed) {
+  window.setTimeout(() => {
+    const curProf = onlineService.getState().profile;
+    let dismissedNow = false;
+    try { dismissedNow = Boolean(sessionStorage.getItem('gc_nickname_prompt_dismissed')); } catch {}
+    if (!curProf.hasCustomNickname && !dismissedNow && !document.querySelector('.online-modal-backdrop')) {
+      openProfileModal(shellEl, { isFirstTime: true });
+    }
+  }, 450);
+}
 }

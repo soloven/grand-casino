@@ -7,6 +7,15 @@ import { onlineService } from '../core/onlineService.js';
 import { openProfileModal, openLeaderboardModal } from '../components/onlineModals.js';
 import { fmt, showToast } from '../core/ui.js';
 
+function esc(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 const GAMES = [
   {
     id: 'slot',
@@ -179,10 +188,10 @@ export function mount(container, { navigate }) {
       <div class="lobby-wrap">
         <section class="lobby-hero">
           <div class="lobby-online-row">
-            <button type="button" class="lobby-profile-pill" id="lobby-profile-btn">
-              <span>${on.profile.avatar}</span>
-              <b>${on.profile.nickname}</b>
-              <small>✎</small>
+            <button type="button" class="lobby-profile-pill" id="lobby-profile-btn" title="點擊編輯暱稱與頭像">
+              <span>${esc(on.profile.avatar)}</span>
+              <b>${esc(on.profile.nickname)}</b>
+              <span class="lobby-prof-edit">✏️</span>
             </button>
             <span class="lobby-presence-pill ${on.status === 'online' ? 'online' : ''}">
               ${on.status === 'online' ? `🟢 線上人數：${on.onlineCount} 人` : '🟡 離線單機'}

@@ -1,4 +1,5 @@
 import { TILES, MAP_W, MAP_H, SUN_MOON_LAKE } from '../../core/monopolySync.js';
+import { onlineService } from '../../core/onlineService.js';
 import { GODS, HSR_IDS, HIGHWAY_SHIELDS } from './data.js';
 
 const WORLD_W = MAP_W;
@@ -585,7 +586,7 @@ export function createTaiwanMapRenderer(canvas, { getState, onTileTap = () => {}
     ctx.font = '18px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(isP ? '🧑' : icon, px, py + 1);
+    ctx.fillText(isP ? (onlineService.getState().profile.avatar || '🧑') : icon, px, py + 1);
 
     if (turtleTurns > 0) {
       ctx.font = '13px sans-serif';

@@ -10,7 +10,22 @@ import {
 } from '../../core/monopolySync.js';
 import { fmt } from '../../core/ui.js';
 import { getProfileByIndex } from '../../core/aiRoster.js';
+import { onlineService } from '../../core/onlineService.js';
 import { GODS } from './data.js';
+
+function esc(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function playerLabel() {
+  const p = onlineService.getState().profile;
+  return `${esc(p.avatar)} ${esc(p.nickname)}`;
+}
 
 const CASH_TIERS = [200, 500, 1000];
 const GAME_DEFS = [
@@ -266,7 +281,7 @@ export function openEncounterDuel({
     return `
       <div class="m25-duel-vs">
         <div class="m25-duel-fighter is-p">
-          <div class="m25-df-name">🧑 你 ${ms.playerDuelStreak >= 2 ? `<span class="m25-streak">🔥${ms.playerDuelStreak}</span>` : ''}</div>
+          <div class="m25-df-name">${playerLabel()} ${ms.playerDuelStreak >= 2 ? `<span class="m25-streak">🔥${ms.playerDuelStreak}</span>` : ''}</div>
           <div class="m25-df-meta">🪙 $${fmt(pBal)} · 🏠${countProps(ms, 'player')}</div>
           <div class="m25-df-god">${pGod ? `${pGod.icon} ${pGod.name}` : '無神明'}</div>
         </div>
@@ -454,7 +469,7 @@ export function openEncounterDuel({
         <div class="m25-duel-stake-pill">${stakeSummaryText()}</div>
         <div class="m25-duel-dice-arena">
           <div class="m25-dice-side is-p">
-            <div class="m25-ds-label">🧑 你</div>
+            <div class="m25-ds-label">${playerLabel()}</div>
             <div class="m25-duel-dice-row">
               <div class="m25-die-box ${rolling ? 'rolling' : ''}">${DICE_FACES[pDice[0]]}</div>
               <div class="m25-die-box ${rolling ? 'rolling' : ''}">${DICE_FACES[pDice[1]]}</div>
@@ -609,7 +624,7 @@ export function openEncounterDuel({
             <div class="m25-bj-hand">${aHand.map((c, i) => renderCardHtml(c, !revealAi && i === 0)).join('')}</div>
           </div>
           <div class="m25-bj-box">
-            <div class="m25-ds-label">🧑 你 <b>${ps}</b></div>
+            <div class="m25-ds-label">${playerLabel()} <b>${ps}</b></div>
             <div class="m25-bj-hand">${pHand.map((c) => renderCardHtml(c, false)).join('')}</div>
           </div>
         `}
@@ -680,7 +695,7 @@ export function openEncounterDuel({
         <div class="m25-duel-head">🎰 迷你拉霸・一把定輸贏</div>
         <div class="m25-duel-stake-pill">${stakeSummaryText()}</div>
         <div class="m25-slot-group">
-          <div class="m25-ds-label">🧑 你</div>
+          <div class="m25-ds-label">${playerLabel()}</div>
           <div class="m25-slot-reels">
             ${pReels.map((s, i) => `<div class="m25-slot-cell ${i >= pStop ? 'spinning' : ''}">${i >= pStop ? '❓' : s.icon}</div>`).join('')}
           </div>
