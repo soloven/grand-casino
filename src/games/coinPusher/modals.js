@@ -1,4 +1,5 @@
 import { audio } from '../../core/audio.js';
+import { burstConfig } from '../../core/burstConfig.js';
 import { fmt } from '../../core/ui.js';
 
 /**
@@ -198,8 +199,10 @@ export function showJackpotWheelModal(hostEl, jackpotPool = 1500) {
     }
 
     function pickWinningIndex() {
-      // 加權機率（讓玩家容易體驗 300/500/翻倍/JP）
-      const weights = [20, 20, 14, 15, 14, 9, 5, 11];
+      // 基礎權重較舊版微幅下調 ~15%，並持續連動 burstConfig 全館爆率
+      const rate = burstConfig.getState().globalJackpotRate;
+      const s = Math.max(0.6, Math.min(2.0, rate));
+      const weights = [23, 19, 16, 13 * s, 13.5, 7.8 * s, 8, 9.5 * s];
       const total = weights.reduce((a, b) => a + b, 0);
       let r = Math.random() * total;
       for (let i = 0; i < weights.length; i += 1) {

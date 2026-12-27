@@ -797,8 +797,9 @@ export function mount(container, opts = {}) {
     const cfg = burstConfig.getState();
     const rolled = burstConfig.rollBurstMultiplier(10);
     const mult = Math.min(10, Math.max(cfg.coinPusherBurstMultiplier, rolled));
-    const total = Math.max(100, Math.round(baseAmount * mult));
-    const chipDiv = Math.round(total * 0.25);
+    const tunedBase = Math.round(baseAmount * 0.85);
+    const total = Math.max(90, Math.round(tunedBase * mult));
+    const chipDiv = Math.round(total * 0.22);
     if (tournamentCtx) {
       tournamentCtx.addScore(total, `💥 ${onlineService.getState().profile.nickname} 引爆 ${reasonLabel} ×${mult} (+${fmt(total)})！`);
     } else {
@@ -961,27 +962,27 @@ export function mount(container, opts = {}) {
       }
       miniSpinning = false;
       const r = Math.random();
-      const sevenProb = burstConfig.scaleProbability(0.07, 0.28);
+      const sevenProb = burstConfig.scaleProbability(0.059, 0.25);
       if (r < sevenProb) {
         msCells.forEach((c) => { c.textContent = '7️⃣'; });
         miniSlotEl.classList.add('hit');
         timers.setTimeout(() => miniSlotEl.classList.remove('hit'), 1200);
         triggerFeverWaterfall(320, '🎰 閘門 777 FEVER!');
-      } else if (r < sevenProb + 0.08) {
+      } else if (r < sevenProb + 0.068) {
         msCells.forEach((c) => { c.textContent = '✨'; });
         engine?.spawnMonopolyBall('god');
         showToast('🎰 閘門連線 ✨！金元寶財神大球降臨！', 'gold');
-      } else if (r < sevenProb + 0.16) {
+      } else if (r < sevenProb + 0.136) {
         msCells.forEach((c) => { c.textContent = '🌈'; });
         miniSlotEl.classList.add('hit');
         timers.setTimeout(() => miniSlotEl.classList.remove('hit'), 1100);
         engine?.spawnMegaBall();
         showToast('🎰 閘門連線 🌈！七彩大球降臨盤面！', 'gold');
-      } else if (r < sevenProb + 0.28) {
+      } else if (r < sevenProb + 0.241) {
         msCells.forEach((c) => { c.textContent = '🚄'; });
         engine?.spawnMonopolyBall('express');
         showToast('🎰 閘門連線 🚄！黃金特急球登場！', 'gold');
-      } else if (r < sevenProb + 0.42) {
+      } else if (r < sevenProb + 0.366) {
         msCells.forEach((c) => { c.textContent = '🥟'; });
         miniSlotEl.classList.add('hit');
         timers.setTimeout(() => miniSlotEl.classList.remove('hit'), 900);

@@ -23,13 +23,19 @@ const CELL_SIZE = 22;
 const GRID_COLS = Math.ceil(BOARD_W / CELL_SIZE) + 1;
 const GRID_ROWS = Math.ceil(BOARD_H / CELL_SIZE) + 1;
 
-const CHECKER_MIN_X = 96;
-const CHECKER_MAX_X = 164;
+const CHECKER_MIN_X = 101;
+const CHECKER_MAX_X = 159;
 const CHECKER_Y = 128;
 
 const PUSHER_MIN_Y = 48;
 const PUSHER_MAX_Y = 98;
-const PUSHER_HALF_CYCLE = 1.28;
+const PUSHER_HALF_CYCLE = 1.36;
+
+// 難度微調常數（強化前緣懸崖張力、稍寬兩側漏幣溝槽）
+const OUT_GUTTER_START_Y = 158;
+const OUT_GUTTER_WIDTH = 11.0;
+const CLIFF_ZONE_Y = BOARD_H - 18;
+const FRONT_DROP_Y = BOARD_H + 2.5;
 
 function project(bx, by) {
   const tRaw = by / BOARD_H;
@@ -159,6 +165,15 @@ export function createCoinPusherEngine(canvas, callbacks = {}) {
     return kind === 'coin' || kind === 'gold' || kind === 'bigGold';
   }
 
+  function massForKind(kind) {
+    if (kind === 'god') return 1.35;
+    if (kind === 'mega') return 1.32;
+    if (kind === 'express') return 1.25;
+    if (kind === 'dice') return 1.22;
+    if (kind === 'orb') return 1.18;
+    return 1.0;
+  }
+
   function spawnItem(kind, x, y, opts = {}) {
     const r = radiusForKind(kind);
     const val = opts.val ?? (kind === 'bigGold' ? 10 : kind === 'gold' ? 5 : 1);
@@ -170,6 +185,7 @@ export function createCoinPusherEngine(canvas, callbacks = {}) {
       vx: opts.vx ?? 0,
       vy: opts.vy ?? 0,
       r,
+      mass: massForKind(kind),
       z: opts.z ?? 0,
       vz: opts.vz ?? 0,
       val,
@@ -264,10 +280,10 @@ export function createCoinPusherEngine(canvas, callbacks = {}) {
       }
     }
     frontCoins.sort((a, b) => b.y - a.y);
-    const waveLimit = Math.min(10, excess, frontCoins.length);
+    const waveLimit = Math.min(7, excess, frontCoins.length);
     for (let i = 0; i < waveLimit; i += 1) {
       const it = frontCoins[i];
-      it.y = BOARD_H + 2;
+      it.y = FRONT_DROP_Y + 1;
       it.vy = Math.max(it.vy, 95);
     }
 
@@ -321,13 +337,13 @@ export function createCoinPusherEngine(canvas, callbacks = {}) {
       if (it.fallingOut) continue;
       if (isCoinKind(it.kind)) {
         if (it.z <= 4) {
-          const zoneBoost = it.y < 120 ? 1.25 : (it.y < 185 ? 1.0 : 0.85);
+          const zoneBoost = it.y < 120 ? 1.2 : (it.y < 185 ? 0.95 : 0.78);
           it.vy += (16 + Math.random() * 14) * s * zoneBoost;
         }
       } else {
-        // 任務球／骰子球／特急球／財神大球給予明顯但穩定的連鎖推進衝量
-        it.vy += (13 + Math.random() * 5) * s;
-        it.vx += (Math.random() - 0.5) * 6 * s;
+        // 任務球／骰子球／特急球／財神大球給予較具份量感的連鎖推進衝量
+        it.vy += ((11.5 + Math.random() * 4.5) * s) / it.mass;
+        it.vx += ((Math.random() - 0.5) * 5.2 * s) / it.mass;
       }
     }
     const swP = project(BOARD_W * 0.5, pusherY + 12);
@@ -470,7 +486,7 @@ export function createCoinPusherEngine(canvas, callbacks = {}) {
           fromWf: false
         });
       }
-      pendingDrops.push({ timeLeft: 0.12, impulse: 0.34 });
+      pendingDrops.push({ timeLeft: 0.12, impulse: 0.29 });
       aimRecoil = 1;
       audio.coinFanDrop(5);
       return;
@@ -500,7 +516,7 @@ export function createCoinPusherEngine(canvas, callbacks = {}) {
           fromWf: false
         });
       }
-      pendingDrops.push({ timeLeft: 0.24, impulse: 0.65 });
+      pendingDrops.push({ timeLeft: 0.24, impulse: 0.54 });
       celebrateTimer = Math.max(celebrateTimer, 0.65);
       audio.coinFanDrop(10);
       return;
@@ -571,8 +587,8 @@ export function createCoinPusherEngine(canvas, callbacks = {}) {
         });
       }
     }
-    pendingDrops.push({ timeLeft: 0.25, impulse: 0.85 });
-    pendingDrops.push({ timeLeft: 0.58, impulse: 1.0 });
+    pendingDrops.push({ timeLeft: 0.25, impulse: 0.70 });
+    pendingDrops.push({ timeLeft: 0.58, impulse: 0.82 });
   }
 
   function nudgeAim(deltaPx) {
@@ -605,7 +621,7 @@ export function createCoinPusherEngine(canvas, callbacks = {}) {
     if (isFever) {
       shakeTime = 0.52;
       shakeAmp = 3.2;
-      applyPushImpulse(1.0);
+      applyPushImpulse(0.85);
       addPopup(BOARD_W * 0.5, 86, `+${amt.toLocaleString()} MEDALS!! ×${mult}`, '#fef08a', true);
     } else {
       addPopup(BOARD_W * 0.5, 92, `+${amt.toLocaleString()} MEDALS!!`, '#fef08a', true);
@@ -771,7 +787,7 @@ export function createCoinPusherEngine(canvas, callbacks = {}) {
         wfPulseAcc += dt;
         if (wfPulseAcc >= 0.95) {
           wfPulseAcc = 0;
-          applyPushImpulse(0.95);
+          applyPushImpulse(0.80);
           shakeTime = Math.max(shakeTime, 0.16);
           shakeAmp = Math.max(shakeAmp, 2.0);
         }
@@ -836,13 +852,25 @@ export function createCoinPusherEngine(canvas, callbacks = {}) {
         }
       }
 
-      const damp = it.z > 0.2 ? 0.96 : 0.82;
+      const isCoin = isCoinKind(it.kind);
+      const damp = it.z > 0.2
+        ? 0.96
+        : (it.y >= CLIFF_ZONE_Y ? (isCoin ? 0.72 : 0.68) : (isCoin ? 0.82 : 0.77));
       it.vx *= Math.pow(damp, dt * 60);
       it.vy *= Math.pow(damp, dt * 60);
+      // 前緣金色檔條阻力：讓低速靠近懸崖的代幣／彩球搖搖欲墜（絕不反向彈回）
+      if (it.z <= 0.2 && it.y >= BOARD_H - 12 && it.y <= FRONT_DROP_Y && it.vy > 0 && it.vy < 42) {
+        it.vy *= Math.pow(0.86, dt * 60);
+      }
+      // 邊緣橫向微滑移：偏離中央軌道的硬幣較容易滑向兩側 OUT 漏幣溝槽
+      if (isCoin && it.z < 2 && it.y >= OUT_GUTTER_START_Y) {
+        if (it.x < 30) it.vx -= (1 - it.x / 30) * 18 * dt;
+        else if (it.x > BOARD_W - 30) it.vx += (1 - (BOARD_W - it.x) / 30) * 18 * dt;
+      }
       it.x += it.vx * dt;
       it.y += it.vy * dt;
 
-      if (!isCoinKind(it.kind)) {
+      if (!isCoin) {
         it.rot += (it.vx * 0.015 + it.vy * 0.025) * dt;
       }
 
@@ -851,22 +879,23 @@ export function createCoinPusherEngine(canvas, callbacks = {}) {
         it.onUpper = false;
         it.z = Math.max(it.z, 10.5);
         it.vz = Math.max(it.vz, 16);
-        it.vy += 18;
+        it.vy += 15;
       }
 
-      // 推進台攜帶與推擠（固定後牆形成真實推力）
+      // 推進台攜帶與推擠（固定後牆形成真實推力，球體依質量減緩被推速度）
       if (it.z < 6) {
         if (it.y < pusherY - 2) {
           it.onUpper = true;
-          if (pusherDy > 0) it.y += pusherDy * 0.94;
-          else it.y += pusherDy * 0.86;
+          if (pusherDy > 0) it.y += pusherDy * 0.86;
+          else it.y += pusherDy * 0.84;
           if (it.y < it.r + 4) {
             it.y = it.r + 4;
             it.vy = Math.max(it.vy, 14);
           }
         } else if (pusherDy > 0 && it.y < pusherY + it.r + 5) {
           it.y = pusherY + it.r + 2;
-          it.vy = Math.max(it.vy, (pusherDy / dt) * 1.05);
+          const pushFactor = isCoin ? 0.90 : (0.90 / Math.sqrt(it.mass));
+          it.vy = Math.max(it.vy, (pusherDy / dt) * pushFactor);
         }
       }
 
@@ -908,13 +937,18 @@ export function createCoinPusherEngine(canvas, callbacks = {}) {
                   const overlap = (minDist - dist) * 0.56;
                   const ux = dx / dist;
                   const uy = dy / dist;
-                  const biasA = a.y < b.y ? 0.38 : 0.62;
-                  const biasB = 1 - biasA;
+                  const dirA = a.y < b.y ? 0.38 : 0.62;
+                  const dirB = 1 - dirA;
+                  const wA = dirA / a.mass;
+                  const wB = dirB / b.mass;
+                  const wSum = wA + wB || 1;
+                  const biasA = wA / wSum;
+                  const biasB = wB / wSum;
                   a.x -= ux * overlap * biasA;
                   a.y -= uy * overlap * biasA;
                   b.x += ux * overlap * biasB;
                   b.y += uy * overlap * biasB;
-                  if (a.y < b.y && pusherDy > 0) b.vy += 12;
+                  if (a.y < b.y && pusherDy > 0) b.vy += 10.2 / b.mass;
                 }
               }
             }
@@ -940,8 +974,8 @@ export function createCoinPusherEngine(canvas, callbacks = {}) {
         onCheckerPass(it.kind);
       }
 
-      // 對齊底圖兩側 OUT 漏幣溝槽（y >= 164）
-      if (it.y < 164) {
+      // 對齊底圖兩側 OUT 漏幣溝槽（稍微拓寬兩側 OUT 區）
+      if (it.y < OUT_GUTTER_START_Y) {
         if (it.x < it.r + 5) { it.x = it.r + 5; it.vx = Math.abs(it.vx) * 0.3; }
         else if (it.x > BOARD_W - it.r - 5) { it.x = BOARD_W - it.r - 5; it.vx = -Math.abs(it.vx) * 0.3; }
       } else {
@@ -949,12 +983,12 @@ export function createCoinPusherEngine(canvas, callbacks = {}) {
         if (isSpecial) {
           if (it.x < it.r + 6) it.x = it.r + 6;
           if (it.x > BOARD_W - it.r - 6) it.x = BOARD_W - it.r - 6;
-        } else if (it.x < 6) {
+        } else if (it.x < OUT_GUTTER_WIDTH) {
           it.fallingOut = 'left';
           it.vx = -46;
           it.vy = 26;
           continue;
-        } else if (it.x > BOARD_W - 6) {
+        } else if (it.x > BOARD_W - OUT_GUTTER_WIDTH) {
           it.fallingOut = 'right';
           it.vx = 46;
           it.vy = 26;
@@ -962,7 +996,7 @@ export function createCoinPusherEngine(canvas, callbacks = {}) {
         }
       }
 
-      if (it.y > BOARD_H + 1) {
+      if (it.y > FRONT_DROP_Y) {
         it.fallingOut = 'front';
         it.vy = 84;
         lipFlash = 1;
