@@ -5,6 +5,7 @@ import { pachinkoFX } from '../core/pachinkoFX.js';
 import { lcdStage } from '../core/lcdStage.js';
 import { immersive } from '../core/immersive.js';
 import { burstConfig } from '../core/burstConfig.js';
+import { onlineService } from '../core/onlineService.js';
 import { createTimers, fmt, showToast } from '../core/ui.js';
 import { createPinballPhysics } from './pinballMary/physics.js';
 
@@ -453,6 +454,14 @@ export function mount(container) {
     activeDroppingIdx = idx;
 
     wallet.credit(payout);
+    if (idx === 2 || payout >= 1000) {
+      onlineService.publishAnnouncement({
+        game: '台灣彈珠台',
+        amount: payout,
+        text: `🎁 恭喜【${onlineService.getState().profile.nickname}】在【台灣彈珠台】掉落 ${gift.num}${gift.name}，狂贏 +${fmt(payout)} 籌碼！`
+      });
+    }
+    onlineService.flushWalletSync();
     audio.giftDropFanfare();
     fx.coinBurst(idx === 2 ? 32 : 18);
     if (idx === 2) {

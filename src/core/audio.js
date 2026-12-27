@@ -970,5 +970,11 @@ export const audio = {
         timers.clear();
       }
     };
+  },
+
+  marqueeChime() {
+    // 全服大獎跑馬燈輕巧提示音
+    tone({ freq: 1174.66, dur: 0.09, type: 'sine', gain: 0.065 });
+    tone({ freq: 1567.98, dur: 0.14, type: 'triangle', gain: 0.055, delay: 0.07 });
   }
 };

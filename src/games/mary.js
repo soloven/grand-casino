@@ -4,6 +4,7 @@ import { fx } from '../core/fx.js';
 import { pachinkoFX } from '../core/pachinkoFX.js';
 import { lcdStage } from '../core/lcdStage.js';
 import { burstConfig } from '../core/burstConfig.js';
+import { onlineService } from '../core/onlineService.js';
 import {
   DEFAULT_AI_BANKROLL,
   pickOpponents,
@@ -442,6 +443,13 @@ function finishWin(won, msg, allowBurst = false) {
   }
   if (finalWon > 0) {
     state.winPool = finalWon;
+    if (finalWon >= 1000) {
+      onlineService.publishAnnouncement({
+        game: '懷舊小瑪莉',
+        amount: finalWon,
+        text: `🍎 恭喜【${onlineService.getState().profile.nickname}】在【懷舊小瑪莉】${burstMult > 1 ? `爆倍率 ×${burstMult}，` : ''}贏得 +${fmt(finalWon)} 籌碼！`
+      });
+    }
     state.message = `${msg}${burstMult > 1 ? ` 🔥×${burstMult}` : ''}（可猜大小 ×2 或按得分）`;
     if (finalWon >= 3000) {
       audio.bigWin();

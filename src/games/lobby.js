@@ -3,6 +3,8 @@ import { audio } from '../core/audio.js';
 import { pachinkoFX } from '../core/pachinkoFX.js';
 import { stockMarket } from '../core/stockMarket.js';
 import { openStockTerminal } from '../components/stockTerminal.js';
+import { onlineService } from '../core/onlineService.js';
+import { openProfileModal, openLeaderboardModal } from '../components/onlineModals.js';
 import { fmt, showToast } from '../core/ui.js';
 
 const GAMES = [
@@ -163,6 +165,7 @@ const GAMES = [
 ];
 
 let unsubscribe = null;
+let unsubOnline = null;
 let stockCtrl = null;
 
 export function mount(container, { navigate }) {
@@ -170,14 +173,31 @@ export function mount(container, { navigate }) {
     const s = wallet.getState();
     const vip = wallet.getVipInfo(s.maxBalance);
     const needRelief = wallet.canClaimRelief();
+    const on = onlineService.getState();
 
     container.innerHTML = `
       <div class="lobby-wrap">
         <section class="lobby-hero">
+          <div class="lobby-online-row">
+            <button type="button" class="lobby-profile-pill" id="lobby-profile-btn">
+              <span>${on.profile.avatar}</span>
+              <b>${on.profile.nickname}</b>
+              <small>✎</small>
+            </button>
+            <span class="lobby-presence-pill ${on.status === 'online' ? 'online' : ''}">
+              ${on.status === 'online' ? `🟢 線上人數：${on.onlineCount} 人` : '🟡 離線單機'}
+            </span>
+          </div>
+
+          <div class="lobby-jackpot-banner" id="lobby-jp-banner">
+            <span>🏆 全服共池 JACKPOT</span>
+            <b>${fmt(on.jackpotPool)}</b>
+          </div>
+
           <div class="lobby-brand">
             <div>
               <h1>Grand Casino 皇家娛樂城</h1>
-              <div class="lobby-brand-sub">單手直式暢玩 · 共用籌碼 · 自動存檔</div>
+              <div class="lobby-brand-sub">單手直式暢玩 · 共用籌碼 · 雲端同步</div>
             </div>
             <div class="vip-badge">${vip.current.icon} ${vip.current.name}</div>
           </div>
@@ -215,9 +235,12 @@ export function mount(container, { navigate }) {
           </div>
         ` : ''}
 
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
           <div class="lobby-section-title">🎯 精選遊戲館（共 14 款）</div>
-          <button type="button" class="btn-dark" id="lobby-preview-fx-btn" style="padding:0 12px;font-size:12px;white-space:nowrap;">🎆 預覽大獎演出</button>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn-gold" id="lobby-lb-btn" style="padding:0 10px;font-size:12px;white-space:nowrap;">🏆 全服富豪榜</button>
+            <button type="button" class="btn-dark" id="lobby-preview-fx-btn" style="padding:0 10px;font-size:12px;white-space:nowrap;">🎆 預覽</button>
+          </div>
         </div>
 
         <div class="game-grid">
@@ -264,6 +287,16 @@ export function mount(container, { navigate }) {
       });
     }
 
+    container.querySelector('#lobby-profile-btn')?.addEventListener('click', () => {
+      audio.btn();
+      openProfileModal(document.querySelector('#app-shell') || container);
+    });
+
+    container.querySelector('#lobby-lb-btn')?.addEventListener('click', () => {
+      audio.btn();
+      openLeaderboardModal(document.querySelector('#app-shell') || container);
+    });
+
     container.querySelector('#lobby-preview-fx-btn')?.addEventListener('click', () => {
       audio.unlock();
       pachinkoFX.playGrandPreview();
@@ -272,6 +305,7 @@ export function mount(container, { navigate }) {
 
   render();
   unsubscribe = wallet.subscribe(render);
+  unsubOnline = onlineService.subscribe(render);
 }
 
 export function unmount() {
@@ -282,5 +316,9 @@ export function unmount() {
   if (unsubscribe) {
     unsubscribe();
     unsubscribe = null;
+  }
+  if (unsubOnline) {
+    unsubOnline();
+    unsubOnline = null;
   }
 }

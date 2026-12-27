@@ -18,6 +18,8 @@ import { lcdStage } from './core/lcdStage.js';
 import { immersive } from './core/immersive.js';
 import { burstConfig } from './core/burstConfig.js';
 import { openBurstSettingsModal } from './components/burstSettingsModal.js';
+import { onlineService } from './core/onlineService.js';
+import { openProfileModal, openLeaderboardModal } from './components/onlineModals.js';
 import { fmt, setToastContainer, showToast } from './core/ui.js';
 import { mountMonopoly25D } from './games/monopoly/gameView.js';
 
@@ -80,6 +82,7 @@ if (isStandaloneMonopoly) {
   pachinkoFX.init(standaloneRoot, standaloneHost);
   lcdStage.init(standaloneRoot);
   pachinkoFX.setLcdStage(lcdStage);
+  onlineService.init();
 
   mountMonopoly25D(standaloneHost, {
     isStandaloneWindow: true,
@@ -120,6 +123,14 @@ appRoot.innerHTML = `
         <button type="button" class="icon-btn" id="top-mute-btn" aria-label="切換音效靜音">🔊</button>
       </div>
     </header>
+
+    <div class="global-live-bar" id="global-live-bar" title="點擊切換跑馬燈顯示">
+      <span class="glb-online" id="top-online-badge">🟡 離線</span>
+      <div class="glb-marquee" id="global-marquee-wrap">
+        <span class="glb-marquee-text" id="global-marquee-text">🏆 歡迎來到皇家娛樂城！單次贏得 1,000 以上自動全服播報！</span>
+      </div>
+      <span class="glb-jp" id="top-jp-pill">🏆 50,000</span>
+    </div>
 
     <main class="main-stage" id="main-stage"></main>
 
@@ -163,6 +174,10 @@ const topBurstBtn = appRoot.querySelector('#top-burst-btn');
 const topFsBtn = appRoot.querySelector('#top-fs-btn');
 const immExitBtn = appRoot.querySelector('#imm-exit-btn');
 const topMuteBtn = appRoot.querySelector('#top-mute-btn');
+const globalLiveBar = appRoot.querySelector('#global-live-bar');
+const topOnlineBadge = appRoot.querySelector('#top-online-badge');
+const globalMarqueeText = appRoot.querySelector('#global-marquee-text');
+const topJpPill = appRoot.querySelector('#top-jp-pill');
 const toastLayer = appRoot.querySelector('#toast-layer');
 
 setToastContainer(toastLayer);
@@ -226,6 +241,7 @@ function navigate(tab, sub) {
   if (activeModule && typeof activeModule.unmount === 'function') {
     activeModule.unmount();
   }
+  onlineService.flushWalletSync();
   lcdStage.closePopup(true);
   pachinkoFX.clearAll();
 
@@ -324,7 +340,50 @@ window.addEventListener('resize', () => {
   fx.resize();
 }, { passive: true });
 
-// 訂閱共用錢包更新
+// 訂閱共用錢包與全服連線狀態
+function updateGlobalBar(o = onlineService.getState()) {
+  if (!globalLiveBar) return;
+  globalLiveBar.classList.toggle('collapsed', Boolean(o.profile?.marqueeHidden));
+  if (topOnlineBadge) {
+    topOnlineBadge.textContent = o.status === 'online' ? `🟢 ${o.onlineCount}人` : '🟡 離線';
+    topOnlineBadge.classList.toggle('online', o.status === 'online');
+  }
+  if (topJpPill) {
+    topJpPill.textContent = `🏆 ${fmt(o.jackpotPool)}`;
+  }
+  const latest = o.announcements?.[o.announcements.length - 1];
+  if (latest && globalMarqueeText && !globalLiveBar.classList.contains('flashing')) {
+    globalMarqueeText.textContent = latest.text;
+  }
+}
+
+globalLiveBar?.addEventListener('click', (e) => {
+  if (e.target === topOnlineBadge) {
+    audio.btn();
+    openLeaderboardModal(shellEl);
+    return;
+  }
+  if (e.target === topJpPill) {
+    audio.btn();
+    openLeaderboardModal(shellEl);
+    return;
+  }
+  audio.btn();
+  onlineService.toggleMarqueeHidden();
+});
+
+onlineService.onAnnouncement((item) => {
+  if (!globalMarqueeText || !globalLiveBar) return;
+  globalMarqueeText.textContent = item.text;
+  globalLiveBar.classList.remove('collapsed');
+  globalLiveBar.classList.add('flashing');
+  window.setTimeout(() => globalLiveBar.classList.remove('flashing'), 2600);
+});
+
+onlineService.subscribe(updateGlobalBar);
+onlineService.init();
+updateGlobalBar();
+
 wallet.subscribe(updateHeader);
 updateHeader();
 navigate('lobby');

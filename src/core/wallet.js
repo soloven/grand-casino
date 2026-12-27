@@ -7,7 +7,8 @@ const DEFAULT_STATE = {
   totalSpins: 0,
   reliefCount: 0,
   muted: false,
-  fxSpeed: 'normal'
+  fxSpeed: 'normal',
+  updatedAt: 0
 };
 
 export const VIP_TIERS = [
@@ -20,6 +21,7 @@ export const VIP_TIERS = [
 ];
 
 const listeners = new Set();
+const debitListeners = new Set();
 
 function loadState() {
   try {
@@ -36,6 +38,7 @@ function loadState() {
     merged.reliefCount = Number.isFinite(merged.reliefCount) ? Math.max(0, Math.floor(merged.reliefCount)) : 0;
     merged.muted = Boolean(merged.muted);
     merged.fxSpeed = parsed.fxSpeed === 'turbo' ? 'turbo' : 'normal';
+    merged.updatedAt = Number.isFinite(parsed.updatedAt) ? Math.max(0, Math.floor(parsed.updatedAt)) : 0;
     return merged;
   } catch {
     return { ...DEFAULT_STATE };
@@ -52,11 +55,22 @@ function persist() {
   }
 }
 
-function emit() {
+function emit(meta = {}) {
   const snapshot = getState();
   for (const fn of listeners) {
     try {
-      fn(snapshot);
+      fn(snapshot, meta);
+    } catch {
+      // 忽略個別監聽器例外
+    }
+  }
+}
+
+function emitDebit(amount) {
+  if (amount <= 0) return;
+  for (const fn of debitListeners) {
+    try {
+      fn(amount);
     } catch {
       // 忽略個別監聽器例外
     }
@@ -95,9 +109,11 @@ export function debit(amount, recordPlay = true) {
   const amt = Math.floor(Number(amount) || 0);
   if (amt < 0 || state.balance < amt) return false;
   state.balance -= amt;
+  state.updatedAt = Date.now();
   if (recordPlay && amt > 0) state.totalSpins += 1;
   persist();
   emit();
+  if (amt > 0) emitDebit(amt);
   return true;
 }
 
@@ -105,6 +121,7 @@ export function credit(amount, countAsWin = true) {
   const amt = Math.floor(Number(amount) || 0);
   if (amt <= 0) return state.balance;
   state.balance += amt;
+  state.updatedAt = Date.now();
   if (countAsWin) state.totalWins += amt;
   if (state.balance > state.maxBalance) state.maxBalance = state.balance;
   persist();
@@ -117,8 +134,10 @@ export function forceDebit(amount) {
   if (amt <= 0) return 0;
   const paid = Math.min(state.balance, amt);
   state.balance -= paid;
+  state.updatedAt = Date.now();
   persist();
   emit();
+  if (paid > 0) emitDebit(paid);
   return paid;
 }
 
@@ -130,10 +149,28 @@ export function claimRelief() {
   if (!canClaimRelief()) return false;
   state.balance += 3000;
   state.reliefCount += 1;
+  state.updatedAt = Date.now();
   if (state.balance > state.maxBalance) state.maxBalance = state.balance;
   persist();
   emit();
   return true;
+}
+
+export function applyCloudSnapshot({ balance, maxBalance, updatedAt } = {}) {
+  if (!Number.isFinite(balance)) return;
+  const nextBal = Math.max(0, Math.floor(balance));
+  const nextMax = Number.isFinite(maxBalance) ? Math.max(nextBal, Math.floor(maxBalance)) : Math.max(state.maxBalance, nextBal);
+  const nextUpd = Number.isFinite(updatedAt) ? Math.floor(updatedAt) : Date.now();
+  state.balance = nextBal;
+  state.maxBalance = nextMax;
+  state.updatedAt = nextUpd;
+  persist();
+  emit({ fromCloud: true });
+}
+
+export function onDebit(fn) {
+  debitListeners.add(fn);
+  return () => debitListeners.delete(fn);
 }
 
 export function setMuted(muted) {
@@ -190,5 +227,7 @@ export const wallet = {
   getFxSpeed,
   setFxSpeed,
   toggleFxSpeed,
+  applyCloudSnapshot,
+  onDebit,
   subscribe
 };

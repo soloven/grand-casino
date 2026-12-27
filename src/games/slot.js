@@ -4,6 +4,7 @@ import { fx } from '../core/fx.js';
 import { pachinkoFX } from '../core/pachinkoFX.js';
 import { lcdStage } from '../core/lcdStage.js';
 import { burstConfig } from '../core/burstConfig.js';
+import { onlineService } from '../core/onlineService.js';
 import {
   DEFAULT_AI_BANKROLL,
   pickOpponents,
@@ -468,6 +469,14 @@ async function finalizeRound(wasFreeSpin) {
       res.totalWin = Math.round(res.totalWin * slotBurstMult);
     }
     wallet.credit(res.totalWin);
+    if (res.totalWin >= 1000) {
+      onlineService.publishAnnouncement({
+        game: '餃子拉霸',
+        amount: res.totalWin,
+        text: `🎰 恭喜【${onlineService.getState().profile.nickname}】在【餃子拉霸】${slotBurstMult > 1 ? `爆倍率 ×${slotBurstMult}，` : ''}狂贏 +${fmt(res.totalWin)} 籌碼！`
+      });
+      onlineService.flushWalletSync();
+    }
     const label = res.hits.length ? res.hits.join(' · ') : `🥟×${res.scatterCount}`;
     setStatus(`🎉 中獎 +${fmt(res.totalWin)} 籌碼！${slotBurstMult > 1 ? `（🔥 ×${slotBurstMult}）` : ''}（${label}）`);
     if (res.totalWin >= state.bet * 4) {

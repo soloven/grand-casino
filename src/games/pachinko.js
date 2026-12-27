@@ -4,6 +4,7 @@ import { fx } from '../core/fx.js';
 import { pachinkoFX } from '../core/pachinkoFX.js';
 import { lcdStage } from '../core/lcdStage.js';
 import { burstConfig } from '../core/burstConfig.js';
+import { onlineService } from '../core/onlineService.js';
 import { createTimers, fmt, showToast } from '../core/ui.js';
 
 import {
@@ -586,6 +587,18 @@ async function triggerBigWin(num, myToken) {
     saveIc();
     updateBallHud();
     showToast(`🎉 大獎大發 ×${effectiveMult}！+${fmt(payoutBalls)} 球＆+$${fmt(chipDividend)} 籌碼！`, 'gold');
+    const totalChipEquiv = payoutBalls * ic.rate + chipDividend;
+    if (totalChipEquiv >= 1000) {
+      onlineService.publishAnnouncement({
+        game: '柏青哥',
+        amount: totalChipEquiv,
+        text: `🔥 恭喜【${onlineService.getState().profile.nickname}】在【柏青哥】觸發 FEVER 大發 ×${effectiveMult}，狂贏 +${fmt(totalChipEquiv)} 籌碼！`
+      });
+    }
+    onlineService.flushWalletSync();
+    if (num === 7) {
+      onlineService.tryClaimGlobalJackpot({ game: '柏青哥', chance: 0.25 });
+    }
 
     if (enterRush) {
       rushMode = true;
@@ -635,6 +648,7 @@ function scheduleNextFire() {
     ic.balls = Math.max(0, ic.balls - 1);
     saveIc();
     updateBallHud();
+    onlineService.contributeJackpot(ic.rate);
   }
 
   fireTimer = timers.setTimeout(scheduleNextFire, rushMode ? 250 : 380);

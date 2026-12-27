@@ -6,6 +6,7 @@ import { lcdStage } from '../core/lcdStage.js';
 import { immersive } from '../core/immersive.js';
 import { burstConfig } from '../core/burstConfig.js';
 import { openBurstSettingsModal } from '../components/burstSettingsModal.js';
+import { onlineService } from '../core/onlineService.js';
 import {
   monopolySync,
   TILES,
@@ -791,6 +792,14 @@ export function mount(container) {
     const total = Math.max(100, Math.round(baseAmount * mult));
     const chipDiv = Math.round(total * 0.25);
     wallet.credit(chipDiv, false);
+    if (total >= 1000) {
+      onlineService.publishAnnouncement({
+        game: '推幣機',
+        amount: total,
+        text: `🎉 恭喜【${onlineService.getState().profile.nickname}】在【推幣機】引爆代幣瀑布 ×${mult}，獲得 +${fmt(total)} 籌碼！`
+      });
+    }
+    onlineService.flushWalletSync();
     audio.burstAlertSlam();
     activeWfAudio?.stop();
     activeWfAudio = audio.waterfallLoop(5800);
@@ -879,6 +888,7 @@ export function mount(container) {
       setLcd('fever', 'JACKPOT!');
       state.jackpotPool = 1500;
       persist();
+      onlineService.tryClaimGlobalJackpot({ game: '推幣機', chance: 0.30 });
     }
 
     if (seg.type === 'double' || payout >= 300) {
@@ -1090,6 +1100,7 @@ export function mount(container) {
       ? (Math.random() < 0.5 ? 1 : 0)
       : Math.max(1, Math.round(actualCount * 0.5));
     persist();
+    onlineService.contributeJackpot(actualCount);
 
     if (mode === 30) {
       bucketCooldownUntil = performance.now() + 1250;
