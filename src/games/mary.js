@@ -3,6 +3,7 @@ import { audio } from '../core/audio.js';
 import { fx } from '../core/fx.js';
 import { pachinkoFX } from '../core/pachinkoFX.js';
 import { lcdStage } from '../core/lcdStage.js';
+import { burstConfig } from '../core/burstConfig.js';
 import {
   DEFAULT_AI_BANKROLL,
   pickOpponents,
@@ -316,7 +317,11 @@ function startSpin() {
   audio.btn();
   render();
 
-  const targetIdx = Math.floor(Math.random() * 24);
+  let targetIdx = Math.floor(Math.random() * 24);
+  if (burstConfig.getState().globalJackpotRate > 1.0 && Math.random() < burstConfig.scaleProbability(0.10, 0.32)) {
+    const hotIdxs = [2, 3, 9, 14, 21]; // BAR / 77 / LUCK
+    targetIdx = hotIdxs[Math.floor(Math.random() * hotIdxs.length)];
+  }
   const fullLaps = 2 + Math.floor(Math.random() * 2);
   const totalSteps = fullLaps * 24 + ((targetIdx - state.activeIdx + 24) % 24);
   let step = 0;
@@ -394,7 +399,7 @@ async function handleLanding(idx) {
       hitIndices.forEach((h) => { won += calcCellPayout(h); });
       state.spinning = false;
       fx.goldenRain(42);
-      finishWin(won, `🚂 火車三連燈中 ${fmt(won)}！`);
+      finishWin(won, `🚂 火車三連燈中 ${fmt(won)}！`, true);
     } else {
       const extraCount = 2 + Math.floor(Math.random() * 2); // 2~3 顆燈
       const pool = CELLS.map((_, i) => i).filter((i) => CELLS[i].special !== 'luck');
@@ -412,23 +417,35 @@ async function handleLanding(idx) {
       });
       state.spinning = false;
       fx.goldenRain(36);
-      finishWin(won, `🍀 幸運送燈中 ${fmt(won)}！`);
+      finishWin(won, `🍀 幸運送燈中 ${fmt(won)}！`, true);
     }
     return;
   }
 
   state.spinning = false;
   const won = calcCellPayout(idx);
-  finishWin(won, won > 0 ? `🎉 停中 ${cell.icon} ${cell.mult}x！WIN ${fmt(won)}` : `停中 ${cell.icon}，沒押到真可惜！`);
+  const isSpecial = cell.special === 'bar' || cell.id === '77';
+  finishWin(won, won > 0 ? `🎉 停中 ${cell.icon} ${cell.mult}x！WIN ${fmt(won)}` : `停中 ${cell.icon}，沒押到真可惜！`, isSpecial);
 }
 
-function finishWin(won, msg) {
-  if (won > 0) {
-    state.winPool = won;
-    state.message = `${msg}（可猜大小 ×2 或按得分）`;
-    if (won >= 3000) {
+function finishWin(won, msg, allowBurst = false) {
+  let finalWon = won;
+  let burstMult = 1;
+  if (won > 0 && allowBurst && Math.random() < burstConfig.scaleProbability(0.45, 0.90)) {
+    burstMult = burstConfig.rollBurstMultiplier(8);
+    finalWon = Math.round(won * burstMult);
+    audio.burstAlertSlam();
+    const board = containerRef?.querySelector('#mary-board');
+    board?.classList.add('burst-glow');
+    timers?.setTimeout(() => board?.classList.remove('burst-glow'), 1600);
+    showToast(`🔥 爆倍率加碼 ×${burstMult}！！派彩升級為 ${fmt(finalWon)}`, 'gold');
+  }
+  if (finalWon > 0) {
+    state.winPool = finalWon;
+    state.message = `${msg}${burstMult > 1 ? ` 🔥×${burstMult}` : ''}（可猜大小 ×2 或按得分）`;
+    if (finalWon >= 3000) {
       audio.bigWin();
-      fx.showBigWin('JACKPOT!', won);
+      fx.showBigWin(burstMult > 1 ? `BURST ×${burstMult}!` : 'JACKPOT!', finalWon);
     } else {
       audio.win();
       fx.coinBurst(18);

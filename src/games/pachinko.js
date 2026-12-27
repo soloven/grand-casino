@@ -3,6 +3,7 @@ import { audio } from '../core/audio.js';
 import { fx } from '../core/fx.js';
 import { pachinkoFX } from '../core/pachinkoFX.js';
 import { lcdStage } from '../core/lcdStage.js';
+import { burstConfig } from '../core/burstConfig.js';
 import { createTimers, fmt, showToast } from '../core/ui.js';
 
 import {
@@ -45,6 +46,9 @@ let rushMode = false;
 let rushLeft = 0;
 let bonusStreak = 0;
 let bonusActive = false;
+let feverFountainActive = false;
+let activeBurstMult = 1;
+let activeWfAudio = null;
 
 let pushActive = false;
 let pushResolver = null;
@@ -196,11 +200,18 @@ function updateYakumonoUI() {
   yk.className = `pko-yakumono ${ykState}`.trim();
   const core = yk.querySelector('.pko-yk-core');
   if (core) {
-    core.textContent = bonusStreak > 0 && (rushMode || bonusActive)
-      ? `🔥 BONUS ×${String(bonusStreak).padStart(2, '0')} · 確變中`
-      : rushMode
-        ? `⚡ RUSH 剩餘 ${rushLeft} 轉`
-        : '🥟 黃金元寶餃子機關';
+    core.textContent = feverFountainActive
+      ? '🎉 大獎大發 FEVER JACKPOT！'
+      : bonusStreak > 0 && (rushMode || bonusActive)
+        ? `🔥 BONUS ×${String(bonusStreak).padStart(2, '0')} · 確變中`
+        : rushMode
+          ? `⚡ RUSH 剩餘 ${rushLeft} 轉`
+          : '🥟 黃金元寶餃子機關';
+  }
+  const badge = containerRef?.querySelector('#pko-burst-badge');
+  if (badge) {
+    badge.classList.toggle('hidden', !feverFountainActive);
+    badge.textContent = `🔥 爆珠倍率 ×${activeBurstMult}`;
   }
 }
 
@@ -236,12 +247,15 @@ function updateConsoleUI() {
     warnBanner.classList.toggle('hidden', !(!rushMode && !bonusActive && isRight));
   }
   if (livePill) {
-    livePill.classList.toggle('active', isFiringNow);
-    livePill.textContent = stopHit
-      ? '⏸️ 止打暫停中'
-      : isFiringNow
-        ? `🟢 射出中（每秒 ${rushMode ? '4' : '2.6'} 顆）`
-        : '⚪ 待機中・按自動打或發射';
+    livePill.classList.toggle('active', isFiringNow || feverFountainActive);
+    livePill.classList.toggle('fever', feverFountainActive);
+    livePill.textContent = feverFountainActive
+      ? '🔥 超級大發・爆量出珠中！'
+      : stopHit
+        ? '⏸️ 止打暫停中'
+        : isFiringNow
+          ? `🟢 射出中（每秒 ${rushMode ? '4' : '2.6'} 顆）`
+          : '⚪ 待機中・按自動打或發射';
   }
   if (zonePill) {
     zonePill.textContent = (rushMode || bonusActive)
@@ -274,7 +288,7 @@ function updateConsoleUI() {
 function rollHoldOrb() {
   const sp = activeSpec();
   const denom = rushMode ? sp.rushDenom : currentDenom();
-  const win = Math.random() < 1 / denom;
+  const win = Math.random() < burstConfig.scaleProbability(1 / denom, 0.55);
 
   // 依據是否中獎配出極具日本味的「先読み保留玉」變色期待度
   let tier = HOLD_TIERS[0]; // white
@@ -302,7 +316,8 @@ function safePlayYakumono(opts) {
 }
 
 function recoverStalledSpinIfNeeded() {
-  if ((spinning || bonusActive) && spinStartedAt > 0 && performance.now() - spinStartedAt > 9500) {
+  const limitMs = feverFountainActive ? 16000 : 9500;
+  if ((spinning || bonusActive) && spinStartedAt > 0 && performance.now() - spinStartedAt > limitMs) {
     activeSpinId += 1;
     spinStartedAt = 0;
     spinning = false;
@@ -507,36 +522,70 @@ async function triggerBigWin(num, myToken) {
   updateYakumonoUI();
 
   try {
+    const cfg = burstConfig.getState();
+    const rolled = burstConfig.rollBurstMultiplier(10);
+    const effectiveMult = Math.min(10, Math.max(cfg.pachinkoBallMultiplier, rolled));
     const [bMin, bMax] = sp.bonusBalls;
     const payoutBalls = bMin + Math.floor(Math.random() * (bMax - bMin + 1));
+    const chipDividend = Math.round(payoutBalls * ic.rate * 0.25 * effectiveMult);
     const enterRush = rushMode
       ? Math.random() < sp.rushContinue
-      : (num % 2 === 1 || Math.random() < sp.rushEntry);
+      : (num % 2 === 1 || Math.random() < burstConfig.scaleProbability(sp.rushEntry, 0.9));
 
-    audio.kyuin();
+    feverFountainActive = true;
+    activeBurstMult = effectiveMult;
+    ykState = 'open';
+    updateYakumonoUI();
+    updateConsoleUI();
+
+    audio.burstAlertSlam();
     audio.rushBeat();
+    activeWfAudio?.stop();
+    activeWfAudio = audio.waterfallLoop(6200);
     boardCtrl?.setAttackerOpen(true);
     boardCtrl?.setRushMode(true);
-    boardCtrl?.spawnBonusWaterfall(34);
-    fx.goldenRain(54);
+    boardCtrl?.spawnBonusWaterfall(38);
+    boardCtrl?.startFeverFountain({
+      durationMs: 6000,
+      mult: effectiveMult,
+      onGoldCredit: (val) => {
+        ic.balls += val;
+        wallet.credit(Math.max(1, Math.round(val * ic.rate * 0.1)), false);
+        updateBallHud();
+      },
+      onSilverCredit: (val) => {
+        ic.balls += val;
+        updateBallHud();
+      },
+      onDone: () => {
+        feverFountainActive = false;
+        activeWfAudio?.stop();
+        activeWfAudio = null;
+        saveIc();
+        updateYakumonoUI();
+        updateConsoleUI();
+      }
+    });
+    wallet.credit(chipDividend, false);
+    fx.goldenRain(58);
     lcdCtrl?.setState('win', {
-      title: '大當り!!',
-      subtitle: `BONUS ×${String(bonusStreak).padStart(2, '0')}！噴出 +${fmt(payoutBalls)} 球！`,
+      title: `FEVER ×${effectiveMult}!`,
+      subtitle: `爆量出珠中・BONUS ×${String(bonusStreak).padStart(2, '0')}！`,
       payout: payoutBalls
     });
 
     await safePlayYakumono({
-      title: `${num}${num}${num} 大當り!!`,
-      subtitle: `+${fmt(payoutBalls)} 顆鋼珠瀑布噴出！`,
+      title: `${num}${num}${num} 大獎大發 ×${effectiveMult}!`,
+      subtitle: `中央瀑布狂噴！額外 +$${fmt(chipDividend)}`,
       tier: 'rainbow',
-      duration: 1300
+      duration: 1350
     });
     if (!containerRef || myToken !== mountToken) return;
 
     ic.balls += payoutBalls;
     saveIc();
     updateBallHud();
-    showToast(`🎉 大當り！獲得 +${fmt(payoutBalls)} 顆鋼珠！`, 'gold');
+    showToast(`🎉 大獎大發 ×${effectiveMult}！+${fmt(payoutBalls)} 球＆+$${fmt(chipDividend)} 籌碼！`, 'gold');
 
     if (enterRush) {
       rushMode = true;
@@ -745,6 +794,7 @@ function renderMachineView() {
           <canvas class="pko-physics-canvas" id="pko-physics-canvas"></canvas>
 
           <div class="pko-live-pill" id="pko-live-pill">⚪ 待機中・按自動打或發射</div>
+          <div class="pko-burst-badge hidden" id="pko-burst-badge">🔥 爆珠倍率 ×2</div>
 
           <div class="pko-embedded-lcd" id="pko-embedded-lcd">
             <div class="pko-digits-overlay">
@@ -1024,6 +1074,9 @@ function destroyControllers() {
   spinStartedAt = 0;
   spinning = false;
   bonusActive = false;
+  feverFountainActive = false;
+  activeWfAudio?.stop();
+  activeWfAudio = null;
   digitsRolling = [false, false, false];
   dramaText = '';
   pushActive = false;
@@ -1049,6 +1102,9 @@ export function mount(container) {
   spinStartedAt = 0;
   spinning = false;
   bonusActive = false;
+  feverFountainActive = false;
+  activeWfAudio?.stop();
+  activeWfAudio = null;
   digitsRolling = [false, false, false];
   dramaText = '';
   render();

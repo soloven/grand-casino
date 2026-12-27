@@ -16,6 +16,8 @@ import { fx } from './core/fx.js';
 import { pachinkoFX } from './core/pachinkoFX.js';
 import { lcdStage } from './core/lcdStage.js';
 import { immersive } from './core/immersive.js';
+import { burstConfig } from './core/burstConfig.js';
+import { openBurstSettingsModal } from './components/burstSettingsModal.js';
 import { fmt, setToastContainer, showToast } from './core/ui.js';
 import { mountMonopoly25D } from './games/monopoly/gameView.js';
 
@@ -113,6 +115,7 @@ appRoot.innerHTML = `
       <div class="top-actions">
         <button type="button" class="relief-btn" id="top-relief-btn" aria-label="領取破產救濟金">🆘 +3,000</button>
         <button type="button" class="speed-btn" id="top-speed-btn" aria-label="切換演出速度">⚡標準</button>
+        <button type="button" class="icon-btn burst-cfg-trigger" id="top-burst-btn" aria-label="全館爆率與倍率設定">🔥</button>
         <button type="button" class="icon-btn" id="top-fs-btn" aria-label="切換沉浸全螢幕">⛶</button>
         <button type="button" class="icon-btn" id="top-mute-btn" aria-label="切換音效靜音">🔊</button>
       </div>
@@ -156,6 +159,7 @@ const immBalanceEl = appRoot.querySelector('#imm-balance-val');
 const topVipEl = appRoot.querySelector('#top-vip');
 const topReliefBtn = appRoot.querySelector('#top-relief-btn');
 const topSpeedBtn = appRoot.querySelector('#top-speed-btn');
+const topBurstBtn = appRoot.querySelector('#top-burst-btn');
 const topFsBtn = appRoot.querySelector('#top-fs-btn');
 const immExitBtn = appRoot.querySelector('#imm-exit-btn');
 const topMuteBtn = appRoot.querySelector('#top-mute-btn');
@@ -248,6 +252,19 @@ topSpeedBtn.addEventListener('click', () => {
   audio.btn();
   showToast(mode === 'turbo' ? '演出速度：⚡ 極速模式' : '演出速度：標準完整演出', 'info');
 });
+
+function updateBurstTriggerUI(b = burstConfig.getState()) {
+  if (!topBurstBtn) return;
+  topBurstBtn.classList.toggle('hot', b.burstPreset === 'hot');
+  topBurstBtn.classList.toggle('mega', b.burstPreset === 'mega');
+  topBurstBtn.textContent = b.burstPreset === 'mega' ? '💥' : '🔥';
+}
+topBurstBtn?.addEventListener('click', () => {
+  audio.btn();
+  openBurstSettingsModal(shellEl);
+});
+burstConfig.subscribe(updateBurstTriggerUI);
+updateBurstTriggerUI();
 
 topFsBtn.addEventListener('click', () => {
   audio.btn();

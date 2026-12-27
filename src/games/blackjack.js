@@ -3,6 +3,7 @@ import { audio } from '../core/audio.js';
 import { fx } from '../core/fx.js';
 import { pachinkoFX } from '../core/pachinkoFX.js';
 import { lcdStage } from '../core/lcdStage.js';
+import { burstConfig } from '../core/burstConfig.js';
 import {
   AI_BANKROLL_OPTIONS,
   DEFAULT_AI_BANKROLL,
@@ -47,6 +48,7 @@ let state = {
   dealerHand: [],
   bet: 500,
   lastBet: 500,
+  winStreak: 0,
   holeHidden: true,
   flipReveal: false,
   message: '選擇籌碼下注，點擊「發牌」對決莊家！'
@@ -239,11 +241,17 @@ function render() {
     </div>
   ` : '';
 
+  const streakMult = burstConfig.getStreakMultiplier(state.winStreak);
+  const streakBadgeHtml = state.winStreak >= 1
+    ? `<div class="streak-badge ${state.winStreak >= 2 ? 'hot' : ''}">${state.winStreak >= 2 ? `🔥 ${state.winStreak} 連勝 · 爆倍率 ×${streakMult.toFixed(1)}` : '🔥 1 連勝（2連勝啟動 ×1.5）'}</div>`
+    : '';
+
   containerRef.innerHTML = `
     <div class="game-screen bj-screen ${state.tableShake ? 'table-shake' : ''}">
       ${stripHtml}
       ${state.allBankrupt ? `<div class="pk-clear-banner">🏆 21 點清桌制霸！額外獎金 +$${fmt(state.clearBonus)}</div>` : ''}
       <div class="bj-table" style="gap:6px;">
+        ${streakBadgeHtml}
         <div class="bj-hand-zone">
           <div class="bj-zone-label">
             <span>🎩 莊家</span>
@@ -452,12 +460,22 @@ function startRound() {
     state.holeHidden = false;
     state.flipReveal = true;
     state.phase = 'done';
-    const payout = Math.round(state.bet * 2.5);
+    state.winStreak += 1;
+    const sMult = burstConfig.getStreakMultiplier(state.winStreak);
+    const baseProfit = Math.round(state.bet * 1.5);
+    const profit = Math.round(baseProfit * sMult);
+    let extraBonus = 0;
+    if (Math.random() < burstConfig.scaleProbability(0.45, 0.88)) {
+      extraBonus = Math.round(state.bet * 0.5 * burstConfig.getState().globalJackpotRate);
+      audio.burstAlertSlam();
+    } else {
+      audio.kyuin();
+    }
+    const payout = state.bet + profit + extraBonus;
     wallet.credit(payout);
     settleAllAis(dVal);
-    state.message = `🔥 天生 BLACKJACK！贏得 +${fmt(payout - state.bet)}！`;
+    state.message = `🔥 天生 BLACKJACK！贏得 +${fmt(profit + extraBonus)}${sMult > 1 ? ` (×${sMult.toFixed(1)})` : ''}${extraBonus > 0 ? ` 含紅利+${fmt(extraBonus)}` : ''}！`;
     pachinkoFX.setAura('rainbow', 2600);
-    audio.kyuin();
     lcdStage.showPopup({
       state: 'win',
       title: 'BLACKJACK!',
@@ -489,6 +507,7 @@ function playerHit() {
     state.holeHidden = false;
     state.flipReveal = true;
     state.phase = 'done';
+    state.winStreak = 0;
     state.message = `💥 爆牌（${pVal} 點）！損失 ${fmt(state.bet)} 籌碼。`;
     audio.lose();
   } else if (pVal === 21) {
@@ -523,6 +542,7 @@ function playerDouble() {
     state.holeHidden = false;
     state.flipReveal = true;
     state.phase = 'done';
+    state.winStreak = 0;
     state.message = `💥 雙倍爆牌（${pVal} 點）！損失 ${fmt(state.bet)}。`;
     state.bet = state.lastBet;
     audio.lose();
@@ -561,17 +581,22 @@ function runDealerTurn(playerBusted = false) {
     const pVal = handValue(state.playerHand);
     state.phase = 'done';
     if (playerBusted) {
+      state.winStreak = 0;
       state.message = `💥 你已爆牌（${pVal} 點），莊家 ${dVal} 點結算完畢！`;
       audio.lose();
     } else if (dVal > 21 || pVal > dVal) {
-      const payout = state.bet * 2;
+      state.winStreak += 1;
+      const sMult = burstConfig.getStreakMultiplier(state.winStreak);
+      const profit = Math.round(state.bet * sMult);
+      const payout = state.bet + profit;
       wallet.credit(payout);
       state.message = dVal > 21
-        ? `🎉 莊家爆牌（${dVal}）！你贏得 +${fmt(state.bet)}！`
-        : `🎉 ${pVal} 點勝過莊家 ${dVal} 點！贏得 +${fmt(state.bet)}！`;
-      if (state.bet >= 1500) {
+        ? `🎉 莊家爆牌（${dVal}）！贏得 +${fmt(profit)}${sMult > 1 ? `（🔥連勝×${sMult.toFixed(1)}）` : ''}！`
+        : `🎉 ${pVal} 點勝過莊家 ${dVal} 點！贏得 +${fmt(profit)}${sMult > 1 ? `（🔥連勝×${sMult.toFixed(1)}）` : ''}！`;
+      if (sMult >= 2.0) audio.burstAlertSlam();
+      if (state.bet >= 1500 || sMult >= 2.0) {
         audio.bigWin();
-        fx.showBigWin('BIG WIN!', payout);
+        fx.showBigWin(sMult > 1 ? `STREAK ×${sMult.toFixed(1)}!` : 'BIG WIN!', payout);
       } else {
         audio.win();
         fx.coinBurst(18);
@@ -580,6 +605,7 @@ function runDealerTurn(playerBusted = false) {
       wallet.credit(state.bet, false);
       state.message = `🤝 同為 ${pVal} 點，平手退還押注 ${fmt(state.bet)}。`;
     } else {
+      state.winStreak = 0;
       state.message = `莊家 ${dVal} 點勝出，再接再厲！`;
       audio.lose();
     }

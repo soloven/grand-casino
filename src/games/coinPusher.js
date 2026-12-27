@@ -4,6 +4,8 @@ import { fx } from '../core/fx.js';
 import { pachinkoFX } from '../core/pachinkoFX.js';
 import { lcdStage } from '../core/lcdStage.js';
 import { immersive } from '../core/immersive.js';
+import { burstConfig } from '../core/burstConfig.js';
+import { openBurstSettingsModal } from '../components/burstSettingsModal.js';
 import {
   monopolySync,
   TILES,
@@ -73,6 +75,7 @@ let helpOpen = false;
 let trackDrawerOpen = false;
 let autoDrawerTimer = 0;
 let pipCelebrateTimer = 0;
+let activeWfAudio = null;
 
 // 大富翁非阻塞事件佇列狀態
 let moveQueue = [];
@@ -202,6 +205,10 @@ export function mount(container) {
           <button type="button" class="cp-pop-item" id="cp-opt-autotopup">
             <span>💳 不足自動補幣</span>
             <b class="cp-pop-state" id="cp-state-autotopup">關</b>
+          </button>
+          <button type="button" class="cp-pop-item" id="cp-opt-burst">
+            <span>🔥 全館爆率／倍率設定</span>
+            <b class="cp-pop-state on">調參</b>
           </button>
         </div>
 
@@ -777,6 +784,28 @@ export function mount(container) {
     rollStep();
   };
 
+  const triggerFeverWaterfall = (baseAmount, reasonLabel = 'FEVER 爆發') => {
+    const cfg = burstConfig.getState();
+    const rolled = burstConfig.rollBurstMultiplier(10);
+    const mult = Math.min(10, Math.max(cfg.coinPusherBurstMultiplier, rolled));
+    const total = Math.max(100, Math.round(baseAmount * mult));
+    const chipDiv = Math.round(total * 0.25);
+    wallet.credit(chipDiv, false);
+    audio.burstAlertSlam();
+    activeWfAudio?.stop();
+    activeWfAudio = audio.waterfallLoop(5800);
+    pachinkoFX.playCutin({
+      text: '🎉 FEVER 爆幣大爆發!!',
+      sub: `${reasonLabel} · ×${mult} → +${fmt(total)} 枚`,
+      tier: 'rainbow'
+    });
+    fx.goldenRain(42);
+    setLcd('fever', `FEVER ×${mult}!`);
+    showToast(`🎉 ${reasonLabel} ×${mult}！瀑布狂噴 ${fmt(total)} 枚（另紅利 +$${fmt(chipDiv)}）`, 'gold');
+    engine?.startWaterfall(total, { fever: true, mult, durationSec: 5.8 });
+    syncUI();
+  };
+
   const handleGodBallDrop = () => {
     const ms = monopolySync.getState();
     let owned = 0;
@@ -801,17 +830,7 @@ export function mount(container) {
     });
 
     audio.godBanish();
-    audio.kyuin();
-    pachinkoFX.playCutin({
-      text: '✨ 財神降臨!!',
-      sub: `資產 ×${mult}${banishBonus ? ' · 轟飛窮神' : ''} +${fmt(total)}`,
-      tier: 'gold'
-    });
-    fx.goldenRain(36);
-    setLcd('fever', `+${fmt(total)}!`);
-    showToast(`✨ 財神大球結算 ×${mult}！瀑布狂噴 ${fmt(total)} 枚！`, 'gold');
-    engine?.startWaterfall(total);
-    syncUI();
+    triggerFeverWaterfall(total, banishBonus ? '✨ 財神轟飛窮神' : '✨ 金元寶財神大球');
   };
 
   const triggerHomeRunBonus = () => {
@@ -889,10 +908,14 @@ export function mount(container) {
     }
 
     if (payout > 0) {
-      setLcd('win', `+${fmt(payout)}`);
-      fx.coinBurst(24);
-      engine?.startWaterfall(payout);
-      showToast(`💰 啟動雙噴口瀑布：${fmt(payout)} 枚狂瀉中！`, 'gold');
+      if (seg.type === 'jackpot' || payout >= 300) {
+        triggerFeverWaterfall(payout, seg.type === 'jackpot' ? '👑 轉盤 JACKPOT' : '🎡 轉盤大獎');
+      } else {
+        setLcd('win', `+${fmt(payout)}`);
+        fx.coinBurst(24);
+        engine?.startWaterfall(payout);
+        showToast(`💰 啟動雙噴口瀑布：${fmt(payout)} 枚狂瀉中！`, 'gold');
+      }
     }
 
     autoFire = prevAuto;
@@ -916,21 +939,27 @@ export function mount(container) {
       }
       miniSpinning = false;
       const r = Math.random();
-      if (r < 0.08) {
+      const sevenProb = burstConfig.scaleProbability(0.07, 0.28);
+      if (r < sevenProb) {
+        msCells.forEach((c) => { c.textContent = '7️⃣'; });
+        miniSlotEl.classList.add('hit');
+        timers.setTimeout(() => miniSlotEl.classList.remove('hit'), 1200);
+        triggerFeverWaterfall(320, '🎰 閘門 777 FEVER!');
+      } else if (r < sevenProb + 0.08) {
         msCells.forEach((c) => { c.textContent = '✨'; });
         engine?.spawnMonopolyBall('god');
         showToast('🎰 閘門連線 ✨！金元寶財神大球降臨！', 'gold');
-      } else if (r < 0.16) {
+      } else if (r < sevenProb + 0.16) {
         msCells.forEach((c) => { c.textContent = '🌈'; });
         miniSlotEl.classList.add('hit');
         timers.setTimeout(() => miniSlotEl.classList.remove('hit'), 1100);
         engine?.spawnMegaBall();
         showToast('🎰 閘門連線 🌈！七彩大球降臨盤面！', 'gold');
-      } else if (r < 0.28) {
+      } else if (r < sevenProb + 0.28) {
         msCells.forEach((c) => { c.textContent = '🚄'; });
         engine?.spawnMonopolyBall('express');
         showToast('🎰 閘門連線 🚄！黃金特急球登場！', 'gold');
-      } else if (r < 0.42) {
+      } else if (r < sevenProb + 0.42) {
         msCells.forEach((c) => { c.textContent = '🥟'; });
         miniSlotEl.classList.add('hit');
         timers.setTimeout(() => miniSlotEl.classList.remove('hit'), 900);
@@ -1011,6 +1040,8 @@ export function mount(container) {
       }
     },
     onWaterfallDone() {
+      activeWfAudio?.stop();
+      activeWfAudio = null;
       syncUI();
       setLcd('idle', '');
     }
@@ -1167,6 +1198,11 @@ export function mount(container) {
     showToast(state.autoTopUp ? '💳 已開啟持幣不足時自動補幣' : '已關閉自動補幣（避免誤花）', 'info');
     syncUI();
   });
+  container.querySelector('#cp-opt-burst')?.addEventListener('click', () => {
+    audio.btn();
+    closeAllPopovers();
+    openBurstSettingsModal(document.querySelector('#app-shell') || rootEl);
+  });
 
   // 投幣倍率切換列 (×1 / ×5 / ×10 / 🪣 ×30)
   multPills.forEach((pill) => {
@@ -1275,6 +1311,8 @@ export function mount(container) {
 
   wfFfBtn.addEventListener('click', () => {
     audio.btn();
+    activeWfAudio?.stop();
+    activeWfAudio = null;
     engine?.fastForwardWaterfall();
     syncUI();
   });
@@ -1311,6 +1349,8 @@ export function mount(container) {
 }
 
 export function unmount() {
+  activeWfAudio?.stop();
+  activeWfAudio = null;
   autoFire = false;
   holdFire = false;
   modalBusy = false;

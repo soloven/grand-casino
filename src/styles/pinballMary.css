@@ -564,6 +564,21 @@ body.immersive-mode .pbm-shell {
   overflow: hidden;
 }
 
+.pbm-shell.pbm-fever {
+  box-shadow: inset 0 0 24px rgba(253, 224, 71, 0.72), 0 0 22px rgba(244, 63, 94, 0.65);
+  border-color: #fde047 !important;
+  animation: pbmFeverBorder 0.75s linear infinite;
+}
+
+@keyframes pbmFeverBorder {
+  0%, 100% { filter: hue-rotate(0deg) brightness(1.06); }
+  50% { filter: hue-rotate(28deg) brightness(1.16); }
+}
+
+.mary-board.burst-glow {
+  box-shadow: 0 0 28px rgba(253, 224, 71, 0.95), inset 0 0 20px rgba(244, 63, 94, 0.75);
+}
+
 .pbm-plunger-zone:active { cursor: grabbing; }
 .pbm-plunger-label { font-size: 8px; font-weight: 900; color: #fde047; line-height: 1; pointer-events: none; }
 

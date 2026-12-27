@@ -3,6 +3,7 @@ const VW = 340;
 const VH = 360;
 const BALL_R = 5.8;
 const MAX_BALLS = 44;
+const MAX_FEVER_BALLS = 140;
 const GRAVITY = 520;
 const MAX_SPEED = 560;
 const SUBSTEPS = 5;
@@ -89,6 +90,16 @@ export function createPachinkoBoard(canvas, callbacks = {}) {
   let bonusParticles = [];
   let sparks = [];
   let floatingTexts = [];
+  let counterSparks = [];
+  let feverFountain = {
+    active: false,
+    timeLeft: 0,
+    spawnAcc: 0,
+    mult: 2,
+    onGoldCredit: null,
+    onSilverCredit: null,
+    onDone: null
+  };
   let rafId = 0;
   let lastTs = performance.now();
   let lastClinkTs = 0;
@@ -253,6 +264,45 @@ export function createPachinkoBoard(canvas, callbacks = {}) {
     return true;
   }
 
+  function startFeverFountain({
+    durationMs = 6000,
+    mult = 2,
+    onGoldCredit = null,
+    onSilverCredit = null,
+    onDone = null
+  } = {}) {
+    feverFountain = {
+      active: true,
+      timeLeft: Math.max(2, durationMs / 1000),
+      spawnAcc: 0,
+      mult: Math.max(1, Math.min(10, Math.round(mult))),
+      onGoldCredit,
+      onSilverCredit,
+      onDone
+    };
+  }
+
+  function stopFeverFountain() {
+    feverFountain.active = false;
+    feverFountain.timeLeft = 0;
+    feverFountain.onDone = null;
+  }
+
+  function emitCounterSpark(x, y, val, isGold) {
+    counterSparks.push({
+      x,
+      y,
+      tx: 34,
+      ty: 10,
+      life: 0.42,
+      maxLife: 0.42,
+      color: isGold ? '#fde047' : '#bae6fd'
+    });
+    if (counterSparks.length > 30) counterSparks.shift();
+    if (isGold) feverFountain.onGoldCredit?.(val);
+    else feverFountain.onSilverCredit?.(val);
+  }
+
   function spawnBonusWaterfall(count = 22) {
     for (let i = 0; i < count; i += 1) {
       bonusParticles.push({
@@ -267,6 +317,52 @@ export function createPachinkoBoard(canvas, callbacks = {}) {
   }
 
   function stepPhysics(dt) {
+    // FEVER 中央爆量出珠噴口（不扣玩家球數；超過 140 顆上限自動轉化為光點折算入帳）
+    if (feverFountain.active) {
+      feverFountain.timeLeft -= dt;
+      feverFountain.spawnAcc += dt * 24;
+      while (feverFountain.spawnAcc >= 1) {
+        feverFountain.spawnAcc -= 1;
+        const isGold = Math.random() < 0.34;
+        const sx = 170 + (Math.random() - 0.5) * 44;
+        if (balls.length >= MAX_FEVER_BALLS) {
+          const val = isGold ? 5 * feverFountain.mult : Math.max(1, Math.round(feverFountain.mult * 0.5));
+          emitCounterSpark(sx, 20, val, isGold);
+        } else {
+          balls.push({
+            x: sx,
+            y: 18,
+            vx: (Math.random() - 0.5) * 210,
+            vy: 30 + Math.random() * 65,
+            onRail: false,
+            railS: 2,
+            releaseS: 2,
+            railSpeed: 0,
+            exitSpeed: 0,
+            isRight: sx > 170,
+            isFree: true,
+            gold: isGold,
+            goldMult: feverFountain.mult,
+            gated: false,
+            snapX: sx,
+            snapY: 18,
+            stuckTime: 0,
+            ghostTimer: 0,
+            unstickTries: 0,
+            trail: [{ x: sx, y: 18 }],
+            life: 10
+          });
+        }
+      }
+      if (feverFountain.timeLeft <= 0) {
+        const doneCb = feverFountain.onDone;
+        feverFountain.active = false;
+        feverFountain.timeLeft = 0;
+        feverFountain.onDone = null;
+        doneCb?.();
+      }
+    }
+
     const sdt = dt / SUBSTEPS;
 
     for (let s = 0; s < SUBSTEPS; s += 1) {
@@ -450,14 +546,21 @@ export function createPachinkoBoard(canvas, callbacks = {}) {
         ) {
           pocketFlash = 1;
           stats.pocketHits += 1;
-          spawnSparks(START_POCKET.x, START_POCKET.y, 12, '#fda4af', 120);
-          const res = callbacks.onStartPocket?.();
-          spawnFloat(
-            START_POCKET.x,
-            START_POCKET.y - 10,
-            res?.addedHold ? '+1 保留' : '+3 球',
-            res?.addedHold ? '#fef08a' : '#7dd3fc'
-          );
+          if (b.isFree && b.gold) {
+            const gVal = 5 * (b.goldMult || 1);
+            spawnSparks(START_POCKET.x, START_POCKET.y, 14, '#fde047', 135);
+            spawnFloat(START_POCKET.x, START_POCKET.y - 12, `+${gVal} 金珠!`, '#fde047');
+            feverFountain.onGoldCredit?.(gVal);
+          } else {
+            spawnSparks(START_POCKET.x, START_POCKET.y, 12, '#fda4af', 120);
+            const res = callbacks.onStartPocket?.();
+            spawnFloat(
+              START_POCKET.x,
+              START_POCKET.y - 10,
+              res?.addedHold ? '+1 保留' : '+3 球',
+              res?.addedHold ? '#fef08a' : '#7dd3fc'
+            );
+          }
           continue;
         }
 
@@ -470,13 +573,23 @@ export function createPachinkoBoard(canvas, callbacks = {}) {
           attackerFlash = 1;
           stats.attackerHits += 1;
           spawnSparks(ATTACKER.x, ATTACKER.y, 14, '#fde047', 130);
-          spawnFloat(ATTACKER.x - 6, ATTACKER.y - 12, '+15 球', '#fde047');
-          callbacks.onAttackerHit?.();
+          if (b.isFree && b.gold) {
+            const gVal = 5 * (b.goldMult || 1);
+            spawnFloat(ATTACKER.x - 6, ATTACKER.y - 12, `+${gVal} 金珠!`, '#fde047');
+            feverFountain.onGoldCredit?.(gVal);
+          } else {
+            spawnFloat(ATTACKER.x - 6, ATTACKER.y - 12, '+15 球', '#fde047');
+            callbacks.onAttackerHit?.();
+          }
           continue;
         }
 
-        // 落底回收（一般鋼珠離開畫面）
+        // 落底回收（免費黃金／亮銀鋼珠直接折算入帳）
         if (b.y > VH + 12) {
+          if (b.isFree) {
+            if (b.gold) feverFountain.onGoldCredit?.(5 * (b.goldMult || 1));
+            else feverFountain.onSilverCredit?.(Math.max(1, Math.round((b.goldMult || 1) * 0.5)));
+          }
           continue;
         }
 
@@ -557,6 +670,17 @@ export function createPachinkoBoard(canvas, callbacks = {}) {
       nextF.push(ft);
     }
     floatingTexts = nextF;
+
+    const nextC = [];
+    for (const cs of counterSparks) {
+      cs.life -= dt;
+      if (cs.life <= 0) continue;
+      const t = 1 - cs.life / cs.maxLife;
+      cs.x += (cs.tx - cs.x) * Math.min(1, dt * (5 + t * 10));
+      cs.y += (cs.ty - cs.y) * Math.min(1, dt * (5 + t * 10));
+      nextC.push(cs);
+    }
+    counterSparks = nextC;
 
     const nextP = [];
     for (const p of bonusParticles) {
@@ -843,6 +967,20 @@ export function createPachinkoBoard(canvas, callbacks = {}) {
     ctx.fillStyle = 'rgba(245, 197, 66, 0.14)';
     ctx.fillRect(0, VH - 16, VW, 16);
 
+    // 中央 FEVER 爆量噴口光束
+    if (feverFountain.active) {
+      ctx.save();
+      const fg = ctx.createRadialGradient(170, 18, 2, 170, 18, 34);
+      fg.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
+      fg.addColorStop(0.45, 'rgba(253, 224, 71, 0.65)');
+      fg.addColorStop(1, 'rgba(245, 158, 11, 0)');
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.arc(170, 18, 34, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     // 鋼珠動態光束拖尾（Trail）
     for (const b of balls) {
       if (b.trail.length >= 2) {
@@ -850,9 +988,11 @@ export function createPachinkoBoard(canvas, callbacks = {}) {
           const p0 = b.trail[t - 1];
           const p1 = b.trail[t];
           const ratio = t / b.trail.length;
-          ctx.strokeStyle = b.isRight
-            ? `rgba(253, 224, 71, ${ratio * 0.55})`
-            : `rgba(186, 230, 253, ${ratio * 0.58})`;
+          ctx.strokeStyle = b.gold
+            ? `rgba(253, 224, 71, ${ratio * 0.72})`
+            : b.isRight
+              ? `rgba(253, 224, 71, ${ratio * 0.55})`
+              : `rgba(186, 230, 253, ${ratio * 0.58})`;
           ctx.lineWidth = BALL_R * (0.45 + ratio * 0.95);
           ctx.lineCap = 'round';
           ctx.beginPath();
@@ -863,24 +1003,31 @@ export function createPachinkoBoard(canvas, callbacks = {}) {
       }
     }
 
-    // 高對比立體銀色鋼珠（帶藍白外發光與純白高光）
+    // 高對比立體銀色／黃金鋼珠（帶外發光與純白高光）
     for (const b of balls) {
-      const aura = ctx.createRadialGradient(b.x, b.y, BALL_R * 0.5, b.x, b.y, BALL_R * 1.85);
-      aura.addColorStop(0, b.isRight ? 'rgba(254, 240, 138, 0.52)' : 'rgba(186, 230, 253, 0.52)');
+      const aura = ctx.createRadialGradient(b.x, b.y, BALL_R * 0.5, b.x, b.y, BALL_R * (b.gold ? 2.1 : 1.85));
+      aura.addColorStop(0, b.gold ? 'rgba(253, 224, 71, 0.72)' : (b.isRight ? 'rgba(254, 240, 138, 0.52)' : 'rgba(186, 230, 253, 0.52)'));
       aura.addColorStop(1, 'rgba(186, 230, 253, 0)');
       ctx.fillStyle = aura;
       ctx.beginPath();
-      ctx.arc(b.x, b.y, BALL_R * 1.85, 0, Math.PI * 2);
+      ctx.arc(b.x, b.y, BALL_R * (b.gold ? 2.1 : 1.85), 0, Math.PI * 2);
       ctx.fill();
 
       const bgBall = ctx.createRadialGradient(b.x - 2, b.y - 2, 0.6, b.x, b.y, BALL_R);
-      bgBall.addColorStop(0, '#ffffff');
-      bgBall.addColorStop(0.35, '#f1f5f9');
-      bgBall.addColorStop(0.75, '#cbd5e1');
-      bgBall.addColorStop(1, '#64748b');
+      if (b.gold) {
+        bgBall.addColorStop(0, '#fffbeb');
+        bgBall.addColorStop(0.35, '#fde047');
+        bgBall.addColorStop(0.75, '#f59e0b');
+        bgBall.addColorStop(1, '#b45309');
+      } else {
+        bgBall.addColorStop(0, '#ffffff');
+        bgBall.addColorStop(0.35, '#f1f5f9');
+        bgBall.addColorStop(0.75, '#cbd5e1');
+        bgBall.addColorStop(1, '#64748b');
+      }
       ctx.fillStyle = bgBall;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-      ctx.lineWidth = 0.9;
+      ctx.strokeStyle = b.gold ? '#fef08a' : 'rgba(255, 255, 255, 0.92)';
+      ctx.lineWidth = 0.95;
       ctx.beginPath();
       ctx.arc(b.x, b.y, BALL_R, 0, Math.PI * 2);
       ctx.fill();
@@ -891,6 +1038,16 @@ export function createPachinkoBoard(canvas, callbacks = {}) {
       ctx.arc(b.x - 1.9, b.y - 1.9, 2.1, 0, Math.PI * 2);
       ctx.fill();
     }
+
+    // 超量鋼珠折算飛向計數器的高速光點
+    for (const cs of counterSparks) {
+      ctx.globalAlpha = Math.max(0, cs.life / cs.maxLife);
+      ctx.fillStyle = cs.color;
+      ctx.beginPath();
+      ctx.arc(cs.x, cs.y, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
 
     // 撞釘金白火花
     for (const sp of sparks) {
@@ -958,11 +1115,14 @@ export function createPachinkoBoard(canvas, callbacks = {}) {
     fireBall,
     setAttackerOpen(open) { attackerOpen = Boolean(open); },
     setRushMode(rush) { rushMode = Boolean(rush); },
+    startFeverFountain,
+    stopFeverFountain,
     spawnBonusWaterfall,
     getStats() { return { activeBalls: balls.length, ...stats }; },
     resize,
     destroy() {
       alive = false;
+      stopFeverFountain();
       if (rafId) window.cancelAnimationFrame(rafId);
       ro?.disconnect();
       window.removeEventListener('resize', onWinResize);

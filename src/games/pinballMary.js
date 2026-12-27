@@ -4,6 +4,7 @@ import { fx } from '../core/fx.js';
 import { pachinkoFX } from '../core/pachinkoFX.js';
 import { lcdStage } from '../core/lcdStage.js';
 import { immersive } from '../core/immersive.js';
+import { burstConfig } from '../core/burstConfig.js';
 import { createTimers, fmt, showToast } from '../core/ui.js';
 import { createPinballPhysics } from './pinballMary/physics.js';
 
@@ -40,9 +41,12 @@ const FRUITS = [
 const TOTAL_FRUIT_WEIGHT = FRUITS.reduce((sum, f) => sum + f.w, 0);
 
 function pickWeightedFruitIndex() {
-  let r = Math.random() * TOTAL_FRUIT_WEIGHT;
+  const rate = burstConfig.getState().globalJackpotRate;
+  const weights = FRUITS.map((f) => (f.id === 'dumpling' || f.id === 'bar' ? f.w * rate : f.w));
+  const total = weights.reduce((sum, w) => sum + w, 0);
+  let r = Math.random() * total;
   for (let i = 0; i < FRUITS.length; i += 1) {
-    r -= FRUITS[i].w;
+    r -= weights[i];
     if (r <= 0) return i;
   }
   return 1;
@@ -123,6 +127,9 @@ export function mount(container) {
   let mascotLastTs = 0;
   let lastStretchBeep = 0;
   let activeDroppingIdx = -1;
+  let feverUntil = 0;
+  let feverMult = 1;
+  let feverTickId = 0;
 
   container.innerHTML = `
     <div class="pbm-shell" id="pbm-shell">
@@ -320,7 +327,9 @@ export function mount(container) {
     ledBallsEl.textContent = String(state.balls);
 
     const activeMult = MULT_VALUES[state.multLevel] || 1;
-    multLabelEl.textContent = `倍率 ×${activeMult}`;
+    const fLeft = Math.max(0, Math.ceil((feverUntil - performance.now()) / 1000));
+    shellEl.classList.toggle('pbm-fever', fLeft > 0);
+    multLabelEl.textContent = fLeft > 0 ? `🔥狂熱×${feverMult} (${fLeft}s)` : `倍率 ×${activeMult}`;
     giftTxtEl.textContent = `禮品 ${state.giftCharge}/${GIFT_TARGET}`;
     betTxtEl.textContent = `押注 ×${state.betMult}`;
     buyCostEl.textContent = `花費 ${fmt(200 * state.betMult)}`;
@@ -407,7 +416,32 @@ export function mount(container) {
   mountMascots();
   const unsubLcd = lcdStage.onReady(() => mountMascots());
 
-  // ---------- ① ② ③ 禮品掉落（完成後重置倍率為 ×1） ----------
+  function tickPinballFever() {
+    if (!alive) return;
+    if (performance.now() < feverUntil) {
+      updateUI();
+      feverTickId = timers.setTimeout(tickPinballFever, 350);
+    } else {
+      feverMult = 1;
+      feverTickId = 0;
+      updateUI();
+    }
+  }
+
+  function activatePinballFever(reason = '彈珠狂熱') {
+    const rate = burstConfig.getState().globalJackpotRate;
+    feverMult = burstConfig.rollBurstMultiplier(8);
+    feverUntil = performance.now() + 10000;
+    const freeBalls = Math.max(3, Math.round(6 * rate));
+    state.balls += freeBalls;
+    audio.burstAlertSlam();
+    setStatus(`🔥 ${reason}！免費 +${freeBalls} 球・進洞 ×${feverMult}（10s）`);
+    showToast(`🔥 彈珠爆率狂熱啟動！+${freeBalls} 顆彈珠・得分 ×${feverMult}（10 秒）`, 'gold');
+    if (feverTickId) timers.clearTimeout(feverTickId);
+    tickPinballFever();
+  }
+
+  // ---------- ① ② ③ 禮品掉落（完成後重置倍率為 ×1，觸發 10s 狂熱） ----------
   function triggerGiftDrop() {
     const idx = state.nextGiftIdx;
     const gift = GIFTS[idx] || GIFTS[0];
@@ -428,7 +462,8 @@ export function mount(container) {
       fx.confettiBurst(22);
     }
     setStatus(`🎁 獲得 ${gift.num}${gift.name} +${fmt(payout)}（倍率重置 ×1）`);
-    showToast(`🎁 禮品掉落！${gift.num} ${gift.name} +${fmt(payout)} 籌碼！倍率重置 ×1`, 'gold');
+    showToast(`🎁 禮品掉落！${gift.num} ${gift.name} +${fmt(payout)} 籌碼！`, 'gold');
+    activatePinballFever(`🎁 ${gift.name}`);
     updateUI();
 
     timers.setTimeout(() => {
@@ -468,7 +503,10 @@ export function mount(container) {
       pts = fruit.val * activeMult * state.betMult;
       state.score += pts;
       giftTriggered = true;
-      if (!silent) setStatus(`🔥 ${fruit.icon} ${fruit.label} +${fmt(pts)} ＆ 禮品掉落！`);
+      if (!silent) {
+        setStatus(`🔥 ${fruit.icon} ${fruit.label} +${fmt(pts)} ＆ 禮品掉落！`);
+        if (fruit.id === 'dumpling' || fruit.id === 'bar') activatePinballFever(`${fruit.icon} ${fruit.label}`);
+      }
     } else if (fruit.kind === 'bonus_spin') {
       pts = fruit.val * activeMult * state.betMult;
       state.score += pts;
@@ -571,12 +609,13 @@ export function mount(container) {
   function handleHoleHit(hole) {
     const activeMult = MULT_VALUES[state.multLevel] || 1;
     const hotFactor = hole.hot ? 2 : 1;
-    const gained = Math.round(hole.pts * activeMult * state.betMult * hotFactor);
+    const fMult = performance.now() < feverUntil ? feverMult : 1;
+    const gained = Math.round(hole.pts * activeMult * state.betMult * hotFactor * fMult);
     state.score += gained;
     state.autoMeter += gained;
 
     audio.pinballHole(hole.kind);
-    const hotPrefix = hole.hot ? '🔥2×金洞 ' : '';
+    const hotPrefix = `${fMult > 1 ? `🔥×${fMult} ` : ''}${hole.hot ? '🔥2×金洞 ' : ''}`;
 
     if (hole.kind === 'rainbow') {
       setStatus(`${hotPrefix}🌈 彩虹主洞！立即自動開轉 +${fmt(gained)}`);
@@ -625,10 +664,11 @@ export function mount(container) {
     onHoleHit: handleHoleHit,
     onBumperHit: (pts = 3) => {
       const activeMult = MULT_VALUES[state.multLevel] || 1;
-      const gained = Math.round(pts * activeMult * state.betMult);
+      const fMult = performance.now() < feverUntil ? feverMult : 1;
+      const gained = Math.round(pts * activeMult * state.betMult * fMult);
       state.score += gained;
       audio.bumperPop();
-      setStatus(`💥 碰碰菇反彈 +${fmt(gained)}！`);
+      setStatus(`💥 碰碰菇反彈 +${fmt(gained)}${fMult > 1 ? ` (×${fMult})` : ''}！`);
       updateUI();
     },
     onBallRefund: () => {

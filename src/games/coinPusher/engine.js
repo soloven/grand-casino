@@ -124,6 +124,9 @@ export function createCoinPusherEngine(canvas, callbacks = {}) {
   let wfTotal = 0;
   let wfSpawnAcc = 0;
   let wfNozzleGlow = 0;
+  let wfFever = false;
+  let wfMult = 1;
+  let wfPulseAcc = 0;
 
   // 狂撒 / 倒整桶多枚放幣演出狀態
   let pendingDrops = []; // { timeLeft, kind, val, x, y, vx, vy, z, vz, onUpper, fromWf, impulse }
@@ -586,15 +589,27 @@ export function createCoinPusherEngine(canvas, callbacks = {}) {
     aimPauseTimer = 2.0;
   }
 
-  function startWaterfall(amount) {
+  function startWaterfall(amount, opts = {}) {
     const amt = Math.max(0, Math.floor(Number(amount) || 0));
     if (amt <= 0) return;
+    const isFever = Boolean(opts.fever);
+    const mult = Math.max(1, Math.min(10, Math.round(Number(opts.mult) || 1)));
+    const dur = Number(opts.durationSec) || (isFever ? 5.8 : 3.2);
     wfRemaining += amt;
     wfTotal = Math.max(wfTotal, wfRemaining);
     wfNozzleGlow = 1;
-    celebrateTimer = Math.max(celebrateTimer, 3.0);
-    edgeFlash = 0.85;
-    addPopup(BOARD_W * 0.5, 92, `+${amt} MEDALS!!`, '#fef08a', true);
+    wfFever = wfFever || isFever;
+    wfMult = isFever ? Math.max(wfMult, mult) : wfMult;
+    wfPulseAcc = 0;
+    celebrateTimer = Math.max(celebrateTimer, dur);
+    if (isFever) {
+      shakeTime = 0.52;
+      shakeAmp = 3.2;
+      applyPushImpulse(1.0);
+      addPopup(BOARD_W * 0.5, 86, `+${amt.toLocaleString()} MEDALS!! ×${mult}`, '#fef08a', true);
+    } else {
+      addPopup(BOARD_W * 0.5, 92, `+${amt.toLocaleString()} MEDALS!!`, '#fef08a', true);
+    }
     audio.coinSpill();
   }
 
@@ -603,6 +618,8 @@ export function createCoinPusherEngine(canvas, callbacks = {}) {
     const left = wfRemaining;
     wfRemaining = 0;
     wfTotal = 0;
+    wfFever = false;
+    wfMult = 1;
     const visualBurst = Math.min(20, Math.ceil(left / 20));
     for (let i = 0; i < visualBurst; i += 1) {
       const side = i % 2 === 0 ? 52 : BOARD_W - 52;
@@ -748,18 +765,29 @@ export function createCoinPusherEngine(canvas, callbacks = {}) {
 
     if (wfRemaining > 0) {
       wfNozzleGlow = Math.min(1, wfNozzleGlow + dt * 4);
-      wfSpawnAcc += dt * 18;
+      const rate = wfFever ? 24 : 18;
+      wfSpawnAcc += dt * rate;
+      if (wfFever) {
+        wfPulseAcc += dt;
+        if (wfPulseAcc >= 0.95) {
+          wfPulseAcc = 0;
+          applyPushImpulse(0.95);
+          shakeTime = Math.max(shakeTime, 0.16);
+          shakeAmp = Math.max(shakeAmp, 2.0);
+        }
+      }
       while (wfSpawnAcc >= 1 && wfRemaining > 0) {
         wfSpawnAcc -= 1;
-        const unit = wfRemaining >= 10 ? 5 : 1;
+        const unit = wfFever ? (wfRemaining >= 20 ? 10 : 5) : (wfRemaining >= 10 ? 5 : 1);
         const pay = Math.min(wfRemaining, unit);
         wfRemaining -= pay;
         const fromLeft = Math.random() < 0.5;
         const spawnX = fromLeft ? 46 + Math.random() * 44 : BOARD_W - 46 - Math.random() * 44;
-        spawnItem(pay >= 5 ? 'gold' : 'coin', spawnX, 16 + Math.random() * 12, {
+        const kind = pay >= 10 ? 'bigGold' : (pay >= 5 ? 'gold' : 'coin');
+        spawnItem(kind, spawnX, 16 + Math.random() * 12, {
           z: 42 + Math.random() * 16,
           vx: (fromLeft ? 1 : -1) * (14 + Math.random() * 28),
-          vy: 64 + Math.random() * 34,
+          vy: (wfFever ? 78 : 64) + Math.random() * 34,
           val: pay,
           fromWf: true
         });
@@ -768,6 +796,8 @@ export function createCoinPusherEngine(canvas, callbacks = {}) {
       }
       if (wfRemaining <= 0) {
         wfTotal = 0;
+        wfFever = false;
+        wfMult = 1;
         onWaterfallDone();
       }
     } else {
@@ -1619,18 +1649,18 @@ export function createCoinPusherEngine(canvas, callbacks = {}) {
 
     // 10. 瀑布剩餘橫條
     if (wfRemaining > 0) {
-      ctx.fillStyle = 'rgba(15, 7, 26, 0.78)';
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 1.4;
+      ctx.fillStyle = wfFever ? 'rgba(127, 29, 29, 0.88)' : 'rgba(15, 7, 26, 0.78)';
+      ctx.strokeStyle = wfFever ? '#fff' : '#fde047';
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.roundRect(VW * 0.5 - 82, 26, 164, 18, 9);
+      ctx.roundRect(VW * 0.5 - 96, 26, 192, 20, 10);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#fef08a';
       ctx.font = '900 10.5px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(`💰 瀑布狂噴：剩 ${wfRemaining} 枚`, VW * 0.5, 35);
+      ctx.fillText(wfFever ? `🔥 FEVER ×${wfMult}・剩 ${wfRemaining} 枚` : `💰 瀑布狂噴：剩 ${wfRemaining} 枚`, VW * 0.5, 36);
     }
 
     // 11. 跳字（含 3D 金屬大字）

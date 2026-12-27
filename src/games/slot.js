@@ -3,6 +3,7 @@ import { audio } from '../core/audio.js';
 import { fx } from '../core/fx.js';
 import { pachinkoFX } from '../core/pachinkoFX.js';
 import { lcdStage } from '../core/lcdStage.js';
+import { burstConfig } from '../core/burstConfig.js';
 import {
   DEFAULT_AI_BANKROLL,
   pickOpponents,
@@ -319,6 +320,49 @@ function stopLoopIfIdle() {
   }
 }
 
+function playSlotBurstWheel(targetMult) {
+  return new Promise((resolve) => {
+    const host = containerRef?.querySelector('.slot-screen');
+    if (!host) { resolve(); return; }
+    const ov = document.createElement('div');
+    ov.className = 'burst-wheel-overlay';
+    ov.innerHTML = `
+      <div class="burst-wheel-card">
+        <div class="burst-wheel-title">🔥 隨機爆倍率轉輪</div>
+        <div class="burst-wheel-num" id="bw-num">×2</div>
+        <div class="burst-wheel-sub" id="bw-sub">鎖定倍率中…</div>
+      </div>
+    `;
+    host.appendChild(ov);
+    const numEl = ov.querySelector('#bw-num');
+    const subEl = ov.querySelector('#bw-sub');
+    const choices = [2, 3, 4, 5, 6, 8, 10];
+    let ticks = 0;
+    const step = () => {
+      if (!ov.isConnected) { resolve(); return; }
+      ticks += 1;
+      if (ticks < 10) {
+        if (numEl) numEl.textContent = `×${choices[Math.floor(Math.random() * choices.length)]}`;
+        audio.maryTick(ticks);
+        timers?.setTimeout(step, 58);
+      } else {
+        if (numEl) {
+          numEl.textContent = `×${targetMult}`;
+          numEl.classList.add('locked');
+        }
+        if (subEl) subEl.textContent = `💥 獎金直接 ×${targetMult} 倍！！`;
+        audio.burstAlertSlam();
+        fx.goldenRain(55);
+        timers?.setTimeout(() => {
+          ov.remove();
+          resolve();
+        }, 720);
+      }
+    };
+    step();
+  });
+}
+
 async function finalizeRound(wasFreeSpin) {
   const myToken = mountToken;
   activeHb?.stop();
@@ -328,8 +372,26 @@ async function finalizeRound(wasFreeSpin) {
   let grid = getVisibleGrid();
   let res = evaluateGrid(grid, state.bet, wasFreeSpin);
 
-  // 3% 全黑冷凍逆轉彩蛋（非免費轉且未中獎時）
-  if (!wasFreeSpin && res.totalWin === 0 && res.triggeredFree === 0 && Math.random() < 0.03) {
+  // 全館爆率加權：提升第 3 軸補齊連線或餃子的爽感命中率
+  if (
+    res.totalWin === 0 &&
+    res.triggeredFree === 0 &&
+    burstConfig.getState().globalJackpotRate > 1.0 &&
+    Math.random() < burstConfig.scaleProbability(0.08, 0.28)
+  ) {
+    const midSym = grid[0][1];
+    const targetIdx = REEL_STRIPS[2].indexOf(midSym);
+    if (targetIdx >= 0) {
+      drums[2].offset = ((targetIdx - 1 + STRIP_LEN) % STRIP_LEN) * CELL_H;
+      updateDrumTransforms();
+      grid = getVisibleGrid();
+      res = evaluateGrid(grid, state.bet, wasFreeSpin);
+    }
+  }
+
+  // 全黑冷凍逆轉彩蛋（依 globalJackpotRate 加權）
+  const blackoutProb = burstConfig.scaleProbability(0.03, 0.14);
+  if (!wasFreeSpin && res.totalWin === 0 && res.triggeredFree === 0 && Math.random() < blackoutProb) {
     const rev = await pachinkoFX.playBlackoutFreeze({
       title: '⚡ SUPER FEVER!!',
       subtitle: '全黑冷凍逆轉・紅 7 強制降臨！'
@@ -398,19 +460,26 @@ async function finalizeRound(wasFreeSpin) {
   }
 
   if (res.totalWin > 0) {
+    let slotBurstMult = 1;
+    if (res.totalWin >= state.bet * 3 || res.triggeredFree > 0) {
+      slotBurstMult = burstConfig.rollBurstMultiplier(10);
+      await playSlotBurstWheel(slotBurstMult);
+      if (!containerRef || myToken !== mountToken) return;
+      res.totalWin = Math.round(res.totalWin * slotBurstMult);
+    }
     wallet.credit(res.totalWin);
     const label = res.hits.length ? res.hits.join(' · ') : `🥟×${res.scatterCount}`;
-    setStatus(`🎉 中獎 +${fmt(res.totalWin)} 籌碼！（${label}）`);
+    setStatus(`🎉 中獎 +${fmt(res.totalWin)} 籌碼！${slotBurstMult > 1 ? `（🔥 ×${slotBurstMult}）` : ''}（${label}）`);
     if (res.totalWin >= state.bet * 4) {
       lcdCtrl?.setState('win', {
-        title: 'BIG WIN!',
+        title: slotBurstMult > 1 ? `BIG ×${slotBurstMult}!` : 'BIG WIN!',
         subtitle: `狂贏 +${fmt(res.totalWin)} 籌碼！`,
         payout: res.totalWin
       });
       audio.kyuin();
       audio.coinCascade(1400);
       fx.goldenRain(52);
-      fx.showBigWin('BIG WIN!', res.totalWin);
+      fx.showBigWin(slotBurstMult > 1 ? `BURST ×${slotBurstMult}!` : 'BIG WIN!', res.totalWin);
     } else {
       lcdCtrl?.setState('win', {
         title: 'WIN!',

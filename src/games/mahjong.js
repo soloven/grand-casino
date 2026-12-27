@@ -3,6 +3,7 @@ import { audio } from '../core/audio.js';
 import { fx } from '../core/fx.js';
 import { pachinkoFX } from '../core/pachinkoFX.js';
 import { lcdStage } from '../core/lcdStage.js';
+import { burstConfig } from '../core/burstConfig.js';
 import {
   AI_BANKROLL_OPTIONS,
   DEFAULT_AI_BANKROLL,
@@ -290,6 +291,7 @@ let state = {
   peekTable: false,
   claimActions: null,
   playerLastDelta: 0,
+  winStreak: 0,
   tableShake: false,
   statusMsg: '選擇人數、底注與 AI 初始資金開始麻將對局！',
   resultModal: null,
@@ -575,10 +577,19 @@ function finishRound(winnerSeat, scored, headline, { isZimo = false, discarderSe
     }
   }
 
+  let feverBonus = 0;
+  let streakMult = 1;
   if (winnerSeat === 0) {
-    wallet.credit(winnerGain);
-    state.playerLastDelta += winnerGain;
+    state.winStreak += 1;
+    streakMult = burstConfig.getStreakMultiplier(state.winStreak);
+    const streakBonus = streakMult > 1 ? Math.round(winnerGain * (streakMult - 1)) : 0;
+    const highTaiBonus = scored.totalTai >= 4 ? Math.round(winnerGain * 0.5 * burstConfig.getState().globalJackpotRate) : 0;
+    feverBonus = streakBonus + highTaiBonus;
+    wallet.credit(winnerGain + feverBonus);
+    state.playerLastDelta += winnerGain + feverBonus;
+    if (feverBonus > 0) audio.burstAlertSlam();
   } else {
+    if (state.playerLastDelta < 0) state.winStreak = 0;
     const winAi = aiAtSeat(winnerSeat);
     creditAi(winAi, winnerGain);
     winAi.lastDelta += winnerGain;
@@ -636,6 +647,8 @@ function finishRound(winnerSeat, scored, headline, { isZimo = false, discarderSe
     items: scored.items,
     totalTai: scored.totalTai,
     delta: state.playerLastDelta,
+    feverBonus,
+    streakMult,
     drained: drainedAny,
     allBankrupt,
     clearBonus
@@ -820,10 +833,16 @@ function render() {
     </div>
   ` : '';
 
+  const mjStreakMult = burstConfig.getStreakMultiplier(state.winStreak);
+  const mjStreakHtml = state.winStreak >= 1
+    ? `<div class="streak-badge ${state.winStreak >= 2 ? 'hot' : ''}">${state.winStreak >= 2 ? `🔥 ${state.winStreak} 連勝 · 爆倍率 ×${mjStreakMult.toFixed(1)}` : '🔥 1 連勝（2連勝啟動 ×1.5）'}</div>`
+    : '';
+
   containerRef.innerHTML = `
     <div class="game-screen mj-screen ${state.tableShake ? 'table-shake' : ''}">
       ${stripHtml}
       <div class="mj-table">
+        ${mjStreakHtml}
         <div class="mj-river-wrap">
           <div class="mj-river">
             ${aiRiversMerged.length
@@ -882,6 +901,7 @@ function render() {
             <div style="text-align:center;font-size:16.5px;font-weight:900;color:${state.resultModal.delta >= 0 ? '#6ee7b7' : '#fda4af'};">
               合計 ${state.resultModal.totalTai} 台 · 你本局 ${state.resultModal.delta >= 0 ? '+' : ''}${fmt(state.resultModal.delta)} 籌碼${state.resultModal.drained ? ' <span class="seat-tag-drained">已榨乾</span>' : ''}
             </div>
+            ${state.resultModal.feverBonus > 0 ? `<div style="text-align:center;font-size:12px;font-weight:900;color:#fef08a;margin-top:3px;">🔥 連勝/大牌爆率紅利 +${fmt(state.resultModal.feverBonus)}${state.resultModal.streakMult > 1 ? ` (×${state.resultModal.streakMult.toFixed(1)})` : ''}</div>` : ''}
           ` : `<p style="text-align:center;color:#b6add4;">雙方無輸贏，不計籌碼。</p>`}
           <div class="modal-actions">
             <button type="button" class="btn-dark" id="mj-modal-close">👁️ 查看牌桌</button>

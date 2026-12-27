@@ -923,5 +923,52 @@ export const audio = {
       tone({ freq: f * 0.5, dur: 0.18, type: 'square', gain: 0.038, delay: i * 0.075 });
     });
     vibrate([30, 25, 30, 25, 110]);
+  },
+
+  // ========== 全館爆率 & 爆倍率狂熱音效 ==========
+
+  burstAlertSlam() {
+    // 警報號角 + 重擊低音爆響 + 金屬和弦
+    tone({ freq: 520, endFreq: 1480, dur: 0.22, type: 'sawtooth', gain: 0.14 });
+    tone({ freq: 140, endFreq: 34, dur: 0.36, type: 'sine', gain: 0.26, delay: 0.06 });
+    noiseBurst({ dur: 0.2, gain: 0.2, delay: 0.06, cutoff: 1100 });
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      tone({ freq: f, dur: 0.3, type: 'triangle', gain: 0.09, delay: 0.1 + i * 0.03 });
+    });
+    vibrate([55, 30, 110]);
+  },
+
+  waterfallLoop(durationMs = 5500) {
+    // 瀑布嘩啦連擊聲＋熱血節奏脈動（純 setTimeout，無 setInterval）
+    let stopped = false;
+    const timers = new Set();
+    const endAt = performance.now() + durationMs;
+    const scale = [1046.5, 1174.66, 1318.51, 1567.98, 1760, 2093];
+    let step = 0;
+
+    const tick = () => {
+      if (stopped || performance.now() >= endAt) return;
+      const f = scale[step % scale.length] * (0.94 + Math.random() * 0.12);
+      tone({ freq: f, dur: 0.055, type: 'triangle', gain: 0.075 });
+      noiseBurst({ dur: 0.025, gain: 0.04, cutoff: 4200 + Math.random() * 1600 });
+      if (step % 4 === 0) {
+        tone({ freq: 110, endFreq: 52, dur: 0.09, type: 'sine', gain: 0.11 });
+      }
+      step += 1;
+      const id = window.setTimeout(() => {
+        timers.delete(id);
+        tick();
+      }, 65 + Math.floor(Math.random() * 35));
+      timers.add(id);
+    };
+    tick();
+
+    return {
+      stop() {
+        stopped = true;
+        for (const id of timers) window.clearTimeout(id);
+        timers.clear();
+      }
+    };
   }
 };
