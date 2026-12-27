@@ -9,6 +9,7 @@ import {
   countProps
 } from '../../core/monopolySync.js';
 import { fmt } from '../../core/ui.js';
+import { getProfileByIndex } from '../../core/aiRoster.js';
 import { GODS } from './data.js';
 
 const CASH_TIERS = [200, 500, 1000];
@@ -258,6 +259,7 @@ export function openEncounterDuel({
 
   function fighterStripHtml() {
     const ms = monopolySync.getState();
+    const aiProf = getProfileByIndex(ms.aiProfileIdx);
     const pGod = ms.playerGod ? GODS[ms.playerGod.id] : null;
     const aGod = ms.aiGod ? GODS[ms.aiGod.id] : null;
     const pBal = wallet.getBalance();
@@ -270,7 +272,7 @@ export function openEncounterDuel({
         </div>
         <div class="m25-vs-badge">VS</div>
         <div class="m25-duel-fighter is-a">
-          <div class="m25-df-name">🤵 小開 ${ms.aiDuelStreak >= 2 ? `<span class="m25-streak">🔥${ms.aiDuelStreak}</span>` : ''}</div>
+          <div class="m25-df-name">${aiProf.icon} ${aiProf.name} ${ms.aiDuelStreak >= 2 ? `<span class="m25-streak">🔥${ms.aiDuelStreak}</span>` : ''}</div>
           <div class="m25-df-meta">🪙 $${fmt(ms.aiCash)} · 🏠${countProps(ms, 'ai')}</div>
           <div class="m25-df-god">${aGod ? `${aGod.icon} ${aGod.name}` : '無神明'}</div>
         </div>
@@ -779,16 +781,19 @@ export function openEncounterDuel({
     let skipTileAfter = false;
     let transferredTileId = -1;
 
-    // 計算籌碼變動
+    // 計算籌碼變動（實拿上限：AI 賠光為止）
+    let aiDrained = false;
     const applyCashTransfer = (baseAmount) => {
       if (baseAmount <= 0) return 0;
       const scaled = Math.round(baseAmount * raiseMult * suddenMult * critMult * streakMult * winnerWealthMult * loserWealthMit);
       if (winner === 'player') {
-        const paid = Math.min(monopolySync.getState().aiCash, scaled);
+        const curAi = monopolySync.getState().aiCash;
+        const paid = Math.min(curAi, scaled);
         if (paid > 0) {
           monopolySync.update((d) => { d.aiCash = Math.max(0, d.aiCash - paid); });
           wallet.credit(paid);
         }
+        if (paid < scaled || monopolySync.getState().aiCash <= 0) aiDrained = true;
         return paid;
       }
       const paid = wallet.forceDebit(scaled);
@@ -800,7 +805,9 @@ export function openEncounterDuel({
 
     if (stakeType === 'cash') {
       const moved = applyCashTransfer(cashAmt);
-      cashMsg = winner === 'player' ? `🪙 贏得 +$${fmt(moved)} 籌碼` : `💸 損失 -$${fmt(moved)} 籌碼`;
+      cashMsg = winner === 'player'
+        ? `🪙 贏得 +$${fmt(moved)} 籌碼${aiDrained ? '（已榨乾全部籌碼！）' : ''}`
+        : `💸 損失 -$${fmt(moved)} 籌碼`;
     } else if (stakeType === 'dignity') {
       const loserCash = loser === 'player' ? wallet.getBalance() : ms0.aiCash;
       const take = Math.min(150, loserCash);

@@ -73,6 +73,50 @@ const GAMES = [
     b: '#06261d'
   },
   {
+    id: 'sevens',
+    tab: 'casino',
+    sub: 'sevens',
+    icon: '7️⃣',
+    tag: '2～4人對戰',
+    title: '排七',
+    desc: '自由選 2～4 人四花色接龍、蓋牌比點與斷龍完勝 ×2',
+    a: '#065f46',
+    b: '#022c22'
+  },
+  {
+    id: 'bigtwo',
+    tab: 'casino',
+    sub: 'bigtwo',
+    icon: '✌️',
+    tag: '2～4人對戰',
+    title: '大老二',
+    desc: '台灣標準規則、鐵支同花順怪物牌與智慧提示出牌',
+    a: '#155e75',
+    b: '#083344'
+  },
+  {
+    id: 'chinesepoker',
+    tab: 'casino',
+    sub: 'chinesepoker',
+    icon: '🃏',
+    tag: '2～4人比水',
+    title: '十三支',
+    desc: '一鍵智慧理牌、頭中尾逐墩翻牌、打槍與全壘打 ×2',
+    a: '#1e3a8a',
+    b: '#0f172a'
+  },
+  {
+    id: 'solitaire',
+    tab: 'casino',
+    sub: 'solitaire',
+    icon: '🃏',
+    tag: '單人挑戰',
+    title: '經典接龍',
+    desc: '點擊自動移牌＋拖曳雙操作、自動收牌與通關 5 倍獎金',
+    a: '#115e59',
+    b: '#042f2e'
+  },
+  {
     id: 'mahjong',
     tab: 'casino',
     sub: 'mahjong',
@@ -172,7 +216,7 @@ export function mount(container, { navigate }) {
         ` : ''}
 
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-          <div class="lobby-section-title">🎯 精選遊戲館（共 10 款）</div>
+          <div class="lobby-section-title">🎯 精選遊戲館（共 14 款）</div>
           <button type="button" class="btn-dark" id="lobby-preview-fx-btn" style="padding:0 12px;font-size:12px;white-space:nowrap;">🎆 預覽大獎演出</button>
         </div>
 

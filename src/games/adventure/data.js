@@ -152,6 +152,30 @@ export function createEnemy(nodeType, floor = 1, loop = 1) {
   return enemy;
 }
 
+export function createEnemySquad(nodeType, floor = 1, loop = 1, count = 1) {
+  const n = Math.max(1, Math.min(3, Math.floor(Number(count) || 1)));
+  if (n === 1) return [createEnemy(nodeType, floor, loop)];
+  const primary = createEnemy(nodeType, floor, loop);
+  const hpMult = n === 2 ? 0.78 : 0.68;
+  primary.hp = Math.max(15, Math.round(primary.hp * hpMult));
+  primary.maxHp = primary.hp;
+  primary.atk = Math.max(5, Math.round(primary.atk * (n === 2 ? 0.8 : 0.68)));
+  primary.intent = rollNextIntent(primary);
+  const squad = [primary];
+  for (let i = 1; i < n; i += 1) {
+    const ally = createEnemy('battle', floor, loop);
+    const subMult = n === 2 ? 0.62 : 0.52;
+    ally.hp = Math.max(15, Math.round(ally.hp * subMult));
+    ally.maxHp = ally.hp;
+    ally.atk = Math.max(4, Math.round(ally.atk * (n === 2 ? 0.68 : 0.56)));
+    ally.intent = rollNextIntent(ally);
+    squad.push(ally);
+  }
+  const rewardScale = n === 2 ? 1.6 : 2.3;
+  squad[0].reward = Math.round(primary.reward * rewardScale);
+  return squad;
+}
+
 export const EVENTS = [
   {
     id: 'alley_double',

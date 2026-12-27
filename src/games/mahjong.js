@@ -3,56 +3,90 @@ import { audio } from '../core/audio.js';
 import { fx } from '../core/fx.js';
 import { pachinkoFX } from '../core/pachinkoFX.js';
 import { lcdStage } from '../core/lcdStage.js';
+import {
+  AI_BANKROLL_OPTIONS,
+  DEFAULT_AI_BANKROLL,
+  pickOpponents,
+  chargeAi,
+  creditAi,
+  checkBankrupt,
+  clearRoundFlags
+} from '../core/aiRoster.js';
+import { openUnifiedSetupModal, renderAiStripBar } from '../components/tableSetupModal.js';
 import { createTimers, fmt, showToast } from '../core/ui.js';
 
-// 精簡 64 張牌庫：1m-9m（萬子）+ 東南西北中發白（字牌），每張 4 張
-const TILE_TYPES = [
-  '1m', '2m', '3m', '4m', '5m', '6m', '7m', '8m', '9m',
-  'E', 'S', 'W', 'N', 'Z', 'F', 'B'
-];
-const TILE_ORDER = Object.fromEntries(TILE_TYPES.map((t, i) => [t, i]));
-const WAN_CN = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
-const HONOR_CN = { E: '東', S: '南', W: '西', N: '北', Z: '中', F: '發', B: '白' };
-const BET_UNITS = [200, 500, 1000];
+const WAN_TYPES = ['1m', '2m', '3m', '4m', '5m', '6m', '7m', '8m', '9m'];
+const PIN_TYPES = ['1p', '2p', '3p', '4p', '5p', '6p', '7p', '8p', '9p'];
+const SOU_TYPES = ['1s', '2s', '3s', '4s', '5s', '6s', '7s', '8s', '9s'];
+const HONOR_TYPES = ['E', 'S', 'W', 'N', 'Z', 'F', 'B'];
+const ALL_TILE_TYPES = [...WAN_TYPES, ...PIN_TYPES, ...SOU_TYPES, ...HONOR_TYPES];
+const TILE_ORDER = Object.fromEntries(ALL_TILE_TYPES.map((t, i) => [t, i]));
 
-function isWan(t) {
-  return t.endsWith('m');
+const NUM_CN = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+const SUIT_CN = { m: '萬', p: '筒', s: '條' };
+const HONOR_CN = { E: '東', S: '南', W: '西', N: '北', Z: '中', F: '發', B: '白' };
+const BET_UNITS = [100, 500, 1000];
+const COUNTS = [
+  { n: 2, label: '2人 (64張)' },
+  { n: 3, label: '3人 (100張)' },
+  { n: 4, label: '4人 (136張)' }
+];
+
+function getTileTypesForCount(n) {
+  if (n <= 2) return [...WAN_TYPES, ...HONOR_TYPES];
+  if (n === 3) return [...WAN_TYPES, ...PIN_TYPES, ...HONOR_TYPES];
+  return [...WAN_TYPES, ...PIN_TYPES, ...SOU_TYPES, ...HONOR_TYPES];
+}
+
+function tileSuit(t) {
+  const last = t[t.length - 1];
+  return last === 'm' || last === 'p' || last === 's' ? last : 'h';
+}
+function isNumTile(t) {
+  return tileSuit(t) !== 'h';
 }
 function isHonor(t) {
-  return !isWan(t);
+  return tileSuit(t) === 'h';
 }
-function wanNum(t) {
-  return isWan(t) ? Number(t[0]) : -1;
+function tileNum(t) {
+  return isNumTile(t) ? Number(t[0]) : -1;
 }
 function tileLabel(t) {
-  return isWan(t) ? `${WAN_CN[wanNum(t)]}萬` : HONOR_CN[t];
+  if (isNumTile(t)) return `${NUM_CN[tileNum(t)]}${SUIT_CN[tileSuit(t)]}`;
+  return HONOR_CN[t];
+}
+function tileShortLabel(t) {
+  if (isNumTile(t)) return `${tileNum(t)}${SUIT_CN[tileSuit(t)]}`;
+  return HONOR_CN[t];
 }
 function tileClass(t) {
-  if (isWan(t)) return 'wan';
+  const s = tileSuit(t);
+  if (s === 'm') return 'wan';
+  if (s === 'p') return 'pin';
+  if (s === 's') return 'sou';
   if (t === 'Z') return 'dragon-z';
   if (t === 'F') return 'dragon-f';
   if (t === 'B') return 'dragon-b';
   return 'wind';
 }
 function tileHtmlInner(t) {
-  if (isWan(t)) {
-    return `<span>${WAN_CN[wanNum(t)]}</span><span class="mj-sub">萬</span>`;
+  if (isNumTile(t)) {
+    return `<span>${NUM_CN[tileNum(t)]}</span><span class="mj-sub">${SUIT_CN[tileSuit(t)]}</span>`;
   }
   return `<span>${HONOR_CN[t]}</span>`;
 }
 function sortTiles(arr) {
   return [...arr].sort((a, b) => TILE_ORDER[a] - TILE_ORDER[b]);
 }
-
 function countMap(tiles) {
   const m = Object.create(null);
   for (const t of tiles) m[t] = (m[t] || 0) + 1;
   return m;
 }
 
-function canFormMelds(counts) {
+function canFormMelds(counts, types) {
   let first = null;
-  for (const t of TILE_TYPES) {
+  for (const t of types) {
     if ((counts[t] || 0) > 0) {
       first = t;
       break;
@@ -60,47 +94,39 @@ function canFormMelds(counts) {
   }
   if (!first) return true;
 
-  // 刻子
   if (counts[first] >= 3) {
     counts[first] -= 3;
-    if (canFormMelds(counts)) {
+    if (canFormMelds(counts, types)) {
       counts[first] += 3;
       return true;
     }
     counts[first] += 3;
   }
 
-  // 順子（僅萬子）
-  if (isWan(first)) {
-    const n = wanNum(first);
+  if (isNumTile(first)) {
+    const n = tileNum(first);
+    const s = tileSuit(first);
     if (n <= 7) {
-      const t2 = `${n + 1}m`;
-      const t3 = `${n + 2}m`;
+      const t2 = `${n + 1}${s}`;
+      const t3 = `${n + 2}${s}`;
       if ((counts[t2] || 0) > 0 && (counts[t3] || 0) > 0) {
-        counts[first] -= 1;
-        counts[t2] -= 1;
-        counts[t3] -= 1;
-        if (canFormMelds(counts)) {
-          counts[first] += 1;
-          counts[t2] += 1;
-          counts[t3] += 1;
+        counts[first] -= 1; counts[t2] -= 1; counts[t3] -= 1;
+        if (canFormMelds(counts, types)) {
+          counts[first] += 1; counts[t2] += 1; counts[t3] += 1;
           return true;
         }
-        counts[first] += 1;
-        counts[t2] += 1;
-        counts[t3] += 1;
+        counts[first] += 1; counts[t2] += 1; counts[t3] += 1;
       }
     }
   }
-
   return false;
 }
 
-function isSevenPairs(tiles, melds) {
+function isSevenPairs(tiles, melds, types) {
   if (melds.length > 0 || tiles.length !== 14) return false;
   const counts = countMap(tiles);
   let pairs = 0;
-  for (const t of TILE_TYPES) {
+  for (const t of types) {
     if ((counts[t] || 0) === 2) pairs += 1;
     else if ((counts[t] || 0) === 4) pairs += 2;
     else if ((counts[t] || 0) > 0) return false;
@@ -108,13 +134,13 @@ function isSevenPairs(tiles, melds) {
   return pairs === 7;
 }
 
-function isStandardHu(tiles) {
+function isStandardHu(tiles, types) {
   if (tiles.length % 3 !== 2) return false;
   const counts = countMap(tiles);
-  for (const t of TILE_TYPES) {
+  for (const t of types) {
     if ((counts[t] || 0) >= 2) {
       counts[t] -= 2;
-      const ok = canFormMelds(counts);
+      const ok = canFormMelds(counts, types);
       counts[t] += 2;
       if (ok) return true;
     }
@@ -122,49 +148,45 @@ function isStandardHu(tiles) {
   return false;
 }
 
-function canHu(tiles, melds = []) {
-  return isSevenPairs(tiles, melds) || isStandardHu(tiles);
+function canHu(tiles, melds = [], types = ALL_TILE_TYPES) {
+  return isSevenPairs(tiles, melds, types) || isStandardHu(tiles, types);
 }
 
-function getAllMeldsBacktrack(counts, out = []) {
+function getAllMeldsBacktrack(counts, types, out = []) {
   let first = null;
-  for (const t of TILE_TYPES) {
+  for (const t of types) {
     if ((counts[t] || 0) > 0) {
       first = t;
       break;
     }
   }
   if (!first) return [out];
-
   const results = [];
   if (counts[first] >= 3) {
     counts[first] -= 3;
-    results.push(...getAllMeldsBacktrack(counts, [...out, { type: 'pong', tile: first }]));
+    results.push(...getAllMeldsBacktrack(counts, types, [...out, { type: 'pong', tile: first }]));
     counts[first] += 3;
   }
-  if (isWan(first)) {
-    const n = wanNum(first);
+  if (isNumTile(first)) {
+    const n = tileNum(first);
+    const s = tileSuit(first);
     if (n <= 7) {
-      const t2 = `${n + 1}m`;
-      const t3 = `${n + 2}m`;
+      const t2 = `${n + 1}${s}`;
+      const t3 = `${n + 2}${s}`;
       if ((counts[t2] || 0) > 0 && (counts[t3] || 0) > 0) {
-        counts[first] -= 1;
-        counts[t2] -= 1;
-        counts[t3] -= 1;
-        results.push(...getAllMeldsBacktrack(counts, [...out, { type: 'chi', tile: first }]));
-        counts[first] += 1;
-        counts[t2] += 1;
-        counts[t3] += 1;
+        counts[first] -= 1; counts[t2] -= 1; counts[t3] -= 1;
+        results.push(...getAllMeldsBacktrack(counts, types, [...out, { type: 'chi', tile: first }]));
+        counts[first] += 1; counts[t2] += 1; counts[t3] += 1;
       }
     }
   }
   return results;
 }
 
-function getTenpaiWaits(hand13, melds, visibleCounts) {
+function getTenpaiWaits(hand13, melds, visibleCounts, types) {
   const waits = [];
-  for (const t of TILE_TYPES) {
-    if (canHu([...hand13, t], melds)) {
+  for (const t of types) {
+    if (canHu([...hand13, t], melds, types)) {
       const left = Math.max(0, 4 - (visibleCounts[t] || 0));
       waits.push({ tile: t, left });
     }
@@ -172,12 +194,11 @@ function getTenpaiWaits(hand13, melds, visibleCounts) {
   return waits;
 }
 
-function scoreTai(hand14, melds, { isZimo, isRinshan, isHaitei }) {
+function scoreTai(hand14, melds, { isZimo, isRinshan, isHaitei }, types) {
   const items = [{ name: '底台', tai: 1 }];
   const allTiles = [...hand14, ...melds.flatMap((m) => m.tiles)];
-  const allWan = allTiles.every(isWan);
   const allHonor = allTiles.every(isHonor);
-  const hasWan = allTiles.some(isWan);
+  const numSuits = new Set(allTiles.filter(isNumTile).map(tileSuit));
   const hasHonor = allTiles.some(isHonor);
   const isMenqing = melds.every((m) => m.type === 'ankan');
 
@@ -188,119 +209,112 @@ function scoreTai(hand14, melds, { isZimo, isRinshan, isHaitei }) {
   }
   if (isRinshan) items.push({ name: '槓上開花', tai: 1 });
   if (isHaitei) items.push({ name: '海底撈月', tai: 1 });
-
-  if (isSevenPairs(hand14, melds)) {
-    items.push({ name: '七對子', tai: 4 });
-  }
+  if (isSevenPairs(hand14, melds, types)) items.push({ name: '七對子', tai: 4 });
 
   if (allHonor) items.push({ name: '字一色', tai: 8 });
-  else if (allWan) items.push({ name: '清一色', tai: 6 });
-  else if (hasWan && hasHonor) items.push({ name: '混一色', tai: 3 });
+  else if (numSuits.size === 1 && !hasHonor) items.push({ name: '清一色', tai: 6 });
+  else if (numSuits.size === 1 && hasHonor) items.push({ name: '混一色', tai: 3 });
 
-  // 檢查碰碰胡與三元牌（取最高分組拆解）
   const counts = countMap(hand14);
   let bestBonus = [];
   let bestScore = -1;
-
-  for (const pair of TILE_TYPES) {
+  for (const pair of types) {
     if ((counts[pair] || 0) < 2) continue;
     counts[pair] -= 2;
-    const decompositions = getAllMeldsBacktrack(counts);
+    const decompositions = getAllMeldsBacktrack(counts, types);
     counts[pair] += 2;
     for (const dec of decompositions) {
       const combined = [...dec, ...melds.map((m) => ({ type: m.type === 'chi' ? 'chi' : 'pong', tile: m.tiles[0] }))];
       const bonus = [];
-      const allPongs = combined.every((m) => m.type !== 'chi');
-      if (allPongs) bonus.push({ name: '碰碰胡', tai: 4 });
-
+      if (combined.every((m) => m.type !== 'chi')) bonus.push({ name: '碰碰胡', tai: 4 });
       const dragons = ['Z', 'F', 'B'];
       const dragonPongs = dragons.filter((d) => combined.some((m) => m.type !== 'chi' && m.tile === d)).length;
-      if (dragonPongs === 3) {
-        bonus.push({ name: '大三元', tai: 8 });
-      } else if (dragonPongs === 2 && dragons.includes(pair)) {
-        bonus.push({ name: '小三元', tai: 4 });
-      } else {
+      if (dragonPongs === 3) bonus.push({ name: '大三元', tai: 8 });
+      else if (dragonPongs === 2 && dragons.includes(pair)) bonus.push({ name: '小三元', tai: 4 });
+      else {
         for (const d of dragons) {
-          if (combined.some((m) => m.type !== 'chi' && m.tile === d)) {
-            bonus.push({ name: `${HONOR_CN[d]}刻`, tai: 1 });
-          }
+          if (combined.some((m) => m.type !== 'chi' && m.tile === d)) bonus.push({ name: `${HONOR_CN[d]}刻`, tai: 1 });
         }
       }
-      if (combined.some((m) => m.type !== 'chi' && m.tile === 'E')) {
-        bonus.push({ name: '東風刻', tai: 1 });
-      }
+      if (combined.some((m) => m.type !== 'chi' && m.tile === 'E')) bonus.push({ name: '東風刻', tai: 1 });
       const s = bonus.reduce((sum, x) => sum + x.tai, 0);
-      if (s > bestScore) {
-        bestScore = s;
-        bestBonus = bonus;
-      }
+      if (s > bestScore) { bestScore = s; bestBonus = bonus; }
     }
   }
   if (bestBonus.length) items.push(...bestBonus);
-
-  const totalTai = items.reduce((sum, i) => sum + i.tai, 0);
-  return { items, totalTai };
+  return { items, totalTai: items.reduce((sum, i) => sum + i.tai, 0) };
 }
 
 function getChiOptions(hand, tile) {
-  if (!isWan(tile)) return [];
-  const n = wanNum(tile);
+  if (!isNumTile(tile)) return [];
+  const n = tileNum(tile);
+  const s = tileSuit(tile);
   const c = countMap(hand);
   const opts = [];
-  if (n >= 3 && c[`${n - 2}m`] && c[`${n - 1}m`]) {
-    opts.push([`${n - 2}m`, `${n - 1}m`, tile]);
-  }
-  if (n >= 2 && n <= 8 && c[`${n - 1}m`] && c[`${n + 1}m`]) {
-    opts.push([`${n - 1}m`, tile, `${n + 1}m`]);
-  }
-  if (n <= 7 && c[`${n + 1}m`] && c[`${n + 2}m`]) {
-    opts.push([tile, `${n + 1}m`, `${n + 2}m`]);
-  }
+  if (n >= 3 && c[`${n - 2}${s}`] && c[`${n - 1}${s}`]) opts.push([`${n - 2}${s}`, `${n - 1}${s}`, tile]);
+  if (n >= 2 && n <= 8 && c[`${n - 1}${s}`] && c[`${n + 1}${s}`]) opts.push([`${n - 1}${s}`, tile, `${n + 1}${s}`]);
+  if (n <= 7 && c[`${n + 1}${s}`] && c[`${n + 2}${s}`]) opts.push([tile, `${n + 1}${s}`, `${n + 2}${s}`]);
   return opts;
 }
 
-function getAnkanOptions(hand) {
+function getAnkanOptions(hand, types) {
   const c = countMap(hand);
-  return TILE_TYPES.filter((t) => c[t] === 4);
+  return types.filter((t) => c[t] === 4);
 }
 
 let timers = null;
 let containerRef = null;
 let mountToken = 0;
+
 let state = {
-  phase: 'idle', // 'idle' | 'player-turn' | 'player-claim' | 'ai-turn' | 'ended'
-  betPerTai: 200,
+  phase: 'setup', // 'setup' | 'player-turn' | 'player-claim' | 'ai-turn' | 'ended'
+  playerCount: 2,
+  betPerTai: 500,
+  aiInitCash: DEFAULT_AI_BANKROLL,
+  rosterOffset: 0,
+  tableAis: [],
+  activeSeats: [], // [-1, aiIdx1, ...]
+  activeCount: 2,
+  activeTileTypes: getTileTypesForCount(2),
   wall: [],
-  playerHand: [],
-  aiHand: [],
-  playerMelds: [],
-  aiMelds: [],
-  playerRiver: [],
-  aiRiver: [],
+  hands: [],
+  melds: [],
+  rivers: [],
   drawnTileIdx: -1,
   selectedIdx: -1,
   lastDiscard: null,
-  lastDiscardBy: null,
+  lastDiscardBySeat: -1,
   claimActions: null,
-  statusMsg: '選擇每台籌碼，點擊「開局」開始二人快速麻將！',
+  playerLastDelta: 0,
+  tableShake: false,
+  statusMsg: '選擇人數、底注與 AI 初始資金開始麻將對局！',
   resultModal: null,
   rinshan: false
 };
 
+function aiAtSeat(seat) {
+  const idx = state.activeSeats[seat];
+  return idx >= 0 ? state.tableAis[idx] : null;
+}
+
+function whoLabel(seat) {
+  if (seat === 0) return '🧑 你';
+  const ai = aiAtSeat(seat);
+  return ai ? `${ai.icon}${ai.name}` : '對手';
+}
+
 function visibleCountMap() {
   const m = Object.create(null);
   const add = (t) => { m[t] = (m[t] || 0) + 1; };
-  state.playerHand.forEach(add);
-  state.playerRiver.forEach(add);
-  state.aiRiver.forEach(add);
-  state.playerMelds.forEach((g) => g.tiles.forEach(add));
-  state.aiMelds.forEach((g) => g.tiles.forEach(add));
+  (state.hands[0] || []).forEach(add);
+  state.rivers.forEach((r) => r.forEach(add));
+  state.melds.forEach((ms) => ms.forEach((g) => g.tiles.forEach(add)));
   return m;
 }
 
-function createWall() {
+function createWall(types) {
   const w = [];
-  for (const t of TILE_TYPES) {
+  for (const t of types) {
     for (let i = 0; i < 4; i += 1) w.push(t);
   }
   for (let i = w.length - 1; i > 0; i -= 1) {
@@ -310,26 +324,46 @@ function createWall() {
   return w;
 }
 
-function startNewGame() {
+function startNewTable() {
+  state.tableAis = pickOpponents(state.playerCount - 1, state.aiInitCash, state.rosterOffset);
+  startHand();
+}
+
+function startHand() {
+  const survIdxs = state.tableAis
+    .map((a, idx) => (a && !a.bankrupt ? idx : -1))
+    .filter((idx) => idx >= 0);
+
+  if (survIdxs.length === 0) {
+    state.rosterOffset += Math.max(1, state.playerCount - 1);
+    startNewTable();
+    return;
+  }
+
   if (!wallet.canAfford(state.betPerTai * 2)) {
     showToast('籌碼不足！請降低台底或領取救濟金。', 'error');
     audio.lose();
     return;
   }
-  audio.mahjongAction();
-  state.wall = createWall();
-  state.playerHand = sortTiles(state.wall.splice(0, 13));
-  state.aiHand = sortTiles(state.wall.splice(0, 13));
-  state.playerMelds = [];
-  state.aiMelds = [];
-  state.playerRiver = [];
-  state.aiRiver = [];
+
+  clearRoundFlags(state.tableAis);
+  state.playerLastDelta = 0;
+  state.tableShake = false;
+
+  state.activeSeats = [-1, ...survIdxs];
+  state.activeCount = state.activeSeats.length;
+  state.activeTileTypes = getTileTypesForCount(state.activeCount);
+  state.wall = createWall(state.activeTileTypes);
+  state.hands = Array.from({ length: state.activeCount }, () => sortTiles(state.wall.splice(0, 13)));
+  state.melds = Array.from({ length: state.activeCount }, () => []);
+  state.rivers = Array.from({ length: state.activeCount }, () => []);
   state.selectedIdx = -1;
   state.claimActions = null;
   state.resultModal = null;
   state.lastDiscard = null;
-  state.lastDiscardBy = null;
+  state.lastDiscardBySeat = -1;
   state.rinshan = false;
+  audio.mahjongAction();
   playerDraw(false);
 }
 
@@ -339,132 +373,151 @@ function playerDraw(isRinshan = false) {
     return;
   }
   const tile = state.wall.pop();
-  state.playerHand.push(tile);
-  state.drawnTileIdx = state.playerHand.length - 1;
+  state.hands[0].push(tile);
+  state.drawnTileIdx = state.hands[0].length - 1;
   state.selectedIdx = -1;
   state.rinshan = isRinshan;
   state.phase = 'player-turn';
   audio.mahjongTile();
-  state.statusMsg = `摸到【${tileLabel(tile)}】· 點一下預覽聽牌，再點一下打出`;
+  state.statusMsg = `摸到【${tileLabel(tile)}】· 點兩下打出（牌庫剩 ${state.wall.length} 張）`;
   render();
 }
 
-function aiDrawAndDiscard() {
-  if (!containerRef) return;
+function pickAiDiscardIdx(hand) {
+  const c = countMap(hand);
+  let pickIdx = 0;
+  let worstScore = 999;
+  for (let i = 0; i < hand.length; i += 1) {
+    const t = hand[i];
+    let s = (c[t] - 1) * 10;
+    if (isNumTile(t)) {
+      const n = tileNum(t);
+      const suit = tileSuit(t);
+      if (c[`${n - 1}${suit}`]) s += 5;
+      if (c[`${n + 1}${suit}`]) s += 5;
+      if (c[`${n - 2}${suit}`]) s += 2;
+      if (c[`${n + 2}${suit}`]) s += 2;
+      if (n >= 3 && n <= 7) s += 1;
+    } else {
+      s -= 1;
+    }
+    if (s < worstScore) { worstScore = s; pickIdx = i; }
+  }
+  return pickIdx;
+}
+
+function handleAfterDiscard(fromSeat, tile) {
+  const n = state.activeCount;
+  // 1. 優先檢查其他 AI 是否榮胡
+  for (let step = 1; step < n; step += 1) {
+    const s = (fromSeat + step) % n;
+    if (s === 0) continue;
+    if (canHu([...state.hands[s], tile], state.melds[s], state.activeTileTypes)) {
+      const scored = scoreTai([...state.hands[s], tile], state.melds[s], {
+        isZimo: false, isRinshan: false, isHaitei: state.wall.length === 0
+      }, state.activeTileTypes);
+      finishRound(s, scored, `${whoLabel(s)} 榮胡【${tileLabel(tile)}】！`, { isZimo: false, discarderSeat: fromSeat });
+      return;
+    }
+  }
+
+  // 2. 檢查玩家是否可 胡 / 槓 / 碰 / 吃（吃僅限上家，或 2 人桌）
+  if (fromSeat !== 0) {
+    const pHand = state.hands[0];
+    const canWin = canHu([...pHand, tile], state.melds[0], state.activeTileTypes);
+    const pCounts = countMap(pHand);
+    const canPong = (pCounts[tile] || 0) >= 2;
+    const canKong = (pCounts[tile] || 0) >= 3 && state.wall.length > 0;
+    const isKamicha = n === 2 || fromSeat === n - 1;
+    const chiOpts = isKamicha ? getChiOptions(pHand, tile) : [];
+    if (canWin || canPong || canKong || chiOpts.length > 0) {
+      state.phase = 'player-claim';
+      state.claimActions = { tile, fromSeat, canWin, canPong, canKong, chiOpts };
+      state.statusMsg = `${whoLabel(fromSeat)} 打出【${tileLabel(tile)}】，是否叫牌？`;
+      render();
+      return;
+    }
+  }
+
+  // 3. 其他 AI 碰牌機會
+  for (let step = 1; step < n; step += 1) {
+    const s = (fromSeat + step) % n;
+    if (s === 0) continue;
+    const cnt = countMap(state.hands[s])[tile] || 0;
+    if (cnt >= 2 && Math.random() < 0.35) {
+      state.rivers[fromSeat].pop();
+      removeTiles(state.hands[s], [tile, tile]);
+      state.melds[s].push({ type: 'pong', tiles: [tile, tile, tile] });
+      audio.mahjongAction();
+      state.statusMsg = `${whoLabel(s)} 碰了【${tileLabel(tile)}】！`;
+      state.phase = 'ai-turn';
+      render();
+      timers.setTimeout(() => {
+        if (!containerRef || state.phase !== 'ai-turn') return;
+        const dropIdx = pickAiDiscardIdx(state.hands[s]);
+        const drop = state.hands[s].splice(dropIdx, 1)[0];
+        state.hands[s] = sortTiles(state.hands[s]);
+        state.rivers[s].push(drop);
+        state.lastDiscard = drop;
+        state.lastDiscardBySeat = s;
+        audio.mahjongTile();
+        handleAfterDiscard(s, drop);
+      }, 420);
+      return;
+    }
+  }
+
+  // 4. 逆時針輪到下一家摸牌
+  const nextSeat = (fromSeat + 1) % n;
+  if (nextSeat === 0) {
+    timers.setTimeout(() => playerDraw(false), 300);
+  } else {
+    state.phase = 'ai-turn';
+    state.statusMsg = `${whoLabel(nextSeat)} 思考中…`;
+    render();
+    timers.setTimeout(() => aiTurn(nextSeat), 420);
+  }
+}
+
+function aiTurn(seat) {
+  if (!containerRef || state.phase !== 'ai-turn') return;
   if (state.wall.length === 0) {
     endDraw();
     return;
   }
   const tile = state.wall.pop();
-  state.aiHand.push(tile);
+  state.hands[seat].push(tile);
 
-  // 檢查 AI 自摸
-  if (canHu(state.aiHand, state.aiMelds)) {
-    const scored = scoreTai(state.aiHand, state.aiMelds, {
-      isZimo: true,
-      isRinshan: false,
-      isHaitei: state.wall.length === 0
-    });
-    finishRound('ai', scored, 'AI 自摸胡牌！');
+  if (canHu(state.hands[seat], state.melds[seat], state.activeTileTypes)) {
+    const scored = scoreTai(state.hands[seat], state.melds[seat], {
+      isZimo: true, isRinshan: false, isHaitei: state.wall.length === 0
+    }, state.activeTileTypes);
+    finishRound(seat, scored, `${whoLabel(seat)} 自摸胡牌！`, { isZimo: true, discarderSeat: -1 });
     return;
   }
 
-  // AI 智慧選牌打出（優先打孤立字牌，再打邊張）
-  const c = countMap(state.aiHand);
-  let pickIdx = 0;
-  let worstScore = 999;
-  for (let i = 0; i < state.aiHand.length; i += 1) {
-    const t = state.aiHand[i];
-    let s = (c[t] - 1) * 10;
-    if (isWan(t)) {
-      const n = wanNum(t);
-      if (c[`${n - 1}m`]) s += 5;
-      if (c[`${n + 1}m`]) s += 5;
-      if (c[`${n - 2}m`]) s += 2;
-      if (c[`${n + 2}m`]) s += 2;
-      if (n >= 3 && n <= 7) s += 1;
-    } else {
-      s -= 1;
-    }
-    if (s < worstScore) {
-      worstScore = s;
-      pickIdx = i;
-    }
-  }
-
-  const discard = state.aiHand.splice(pickIdx, 1)[0];
-  state.aiHand = sortTiles(state.aiHand);
-  state.aiRiver.push(discard);
+  const pickIdx = pickAiDiscardIdx(state.hands[seat]);
+  const discard = state.hands[seat].splice(pickIdx, 1)[0];
+  state.hands[seat] = sortTiles(state.hands[seat]);
+  state.rivers[seat].push(discard);
   state.lastDiscard = discard;
-  state.lastDiscardBy = 'ai';
+  state.lastDiscardBySeat = seat;
   audio.mahjongTile();
-
-  // 檢查玩家可否 吃/碰/槓/胡
-  const canWin = canHu([...state.playerHand, discard], state.playerMelds);
-  const canPong = (countMap(state.playerHand)[discard] || 0) >= 2;
-  const canKong = (countMap(state.playerHand)[discard] || 0) >= 3;
-  const chiOpts = getChiOptions(state.playerHand, discard);
-
-  if (canWin || canPong || canKong || chiOpts.length > 0) {
-    state.phase = 'player-claim';
-    state.claimActions = { tile: discard, canWin, canPong, canKong, chiOpts };
-    state.statusMsg = `對手打出【${tileLabel(discard)}】，是否要叫牌？`;
-    render();
-    return;
-  }
-
-  timers.setTimeout(() => playerDraw(false), 320);
+  handleAfterDiscard(seat, discard);
 }
 
 function playerDiscard(idx) {
   if (state.phase !== 'player-turn') return;
-  const tile = state.playerHand.splice(idx, 1)[0];
-  state.playerHand = sortTiles(state.playerHand);
-  state.playerRiver.push(tile);
+  const tile = state.hands[0].splice(idx, 1)[0];
+  state.hands[0] = sortTiles(state.hands[0]);
+  state.rivers[0].push(tile);
   state.selectedIdx = -1;
   state.drawnTileIdx = -1;
   state.lastDiscard = tile;
-  state.lastDiscardBy = 'player';
+  state.lastDiscardBySeat = 0;
   state.rinshan = false;
   audio.mahjongTile();
-
-  // AI 檢查榮胡
-  if (canHu([...state.aiHand, tile], state.aiMelds)) {
-    const scored = scoreTai([...state.aiHand, tile], state.aiMelds, {
-      isZimo: false,
-      isRinshan: false,
-      isHaitei: state.wall.length === 0
-    });
-    finishRound('ai', scored, `AI 榮胡【${tileLabel(tile)}】！`);
-    return;
-  }
-
-  // AI 簡單判斷碰
-  const aiCount = countMap(state.aiHand)[tile] || 0;
-  if (aiCount >= 2 && (isHonor(tile) || Math.random() < 0.4)) {
-    state.playerRiver.pop();
-    removeTiles(state.aiHand, [tile, tile]);
-    state.aiMelds.push({ type: 'pong', tiles: [tile, tile, tile] });
-    audio.mahjongAction();
-    state.statusMsg = `對手碰了【${tileLabel(tile)}】！`;
-    state.phase = 'ai-turn';
-    render();
-    timers.setTimeout(() => {
-      if (!containerRef || state.aiHand.length === 0) return;
-      const drop = state.aiHand.pop();
-      state.aiRiver.push(drop);
-      state.lastDiscard = drop;
-      state.lastDiscardBy = 'ai';
-      render();
-      timers.setTimeout(() => playerDraw(false), 380);
-    }, 550);
-    return;
-  }
-
-  state.phase = 'ai-turn';
-  state.statusMsg = '對手思考出牌中...';
-  render();
-  timers.setTimeout(aiDrawAndDiscard, 520);
+  handleAfterDiscard(0, tile);
 }
 
 function removeTiles(arr, list) {
@@ -476,69 +529,98 @@ function removeTiles(arr, list) {
 
 function endDraw() {
   state.phase = 'ended';
-  state.resultModal = {
-    winner: 'draw',
-    title: '🤝 流局',
-    items: [],
-    totalTai: 0,
-    delta: 0
-  };
+  state.resultModal = { winnerSeat: -1, title: '🤝 流局', items: [], totalTai: 0, delta: 0, drained: false, allBankrupt: false, clearBonus: 0 };
   state.statusMsg = '牌牆已空，本局流局！';
   render();
 }
 
-function finishRound(winner, scored, headline, { isZimo = false } = {}) {
+function finishRound(winnerSeat, scored, headline, { isZimo = false, discarderSeat = -1 } = {}) {
   state.phase = 'ended';
-  const amount = scored.totalTai * state.betPerTai;
-  let delta = 0;
-  if (winner === 'player') {
-    wallet.credit(amount);
-    delta = amount;
+  const rawPerPayer = scored.totalTai * state.betPerTai;
+  let drainedAny = false;
+  const payers = isZimo
+    ? Array.from({ length: state.activeCount }, (_, s) => s).filter((s) => s !== winnerSeat)
+    : (discarderSeat >= 0 ? [discarderSeat] : []);
+
+  let winnerGain = 0;
+  for (const ps of payers) {
+    if (ps === 0) {
+      const paid = wallet.forceDebit(rawPerPayer);
+      state.playerLastDelta -= paid;
+      winnerGain += paid;
+    } else {
+      const ai = aiAtSeat(ps);
+      const { paid, drained } = chargeAi(ai, rawPerPayer);
+      if (drained) drainedAny = true;
+      ai.lastDelta -= paid;
+      winnerGain += paid;
+    }
+  }
+
+  if (winnerSeat === 0) {
+    wallet.credit(winnerGain);
+    state.playerLastDelta += winnerGain;
+  } else {
+    const winAi = aiAtSeat(winnerSeat);
+    creditAi(winAi, winnerGain);
+    winAi.lastDelta += winnerGain;
+  }
+
+  let anyNewBankrupt = false;
+  for (let s = 1; s < state.activeCount; s += 1) {
+    const ai = aiAtSeat(s);
+    if (checkBankrupt(ai, state.betPerTai * 2)) anyNewBankrupt = true;
+  }
+  if (anyNewBankrupt) {
+    state.tableShake = true;
+    audio.bankruptStamp();
+    timers.setTimeout(() => {
+      state.tableShake = false;
+      containerRef?.querySelector('.mj-screen')?.classList.remove('table-shake');
+    }, 420);
+  }
+
+  const allBankrupt = state.tableAis.length > 0 && state.tableAis.every((a) => a.bankrupt);
+  let clearBonus = 0;
+  if (allBankrupt) {
+    clearBonus = state.betPerTai * 5;
+    wallet.credit(clearBonus);
+    state.playerLastDelta += clearBonus;
+    pachinkoFX.setAura('rainbow', 2800);
+    audio.tableClearFanfare();
+    fx.goldenRain(48);
+    lcdStage.showPopup({
+      state: 'win',
+      title: '🏆 雀壇清桌制霸！',
+      subtitle: `全場對手破產・額外獎金 +$${fmt(clearBonus)}`,
+      payout: clearBonus,
+      duration: 2100
+    });
+  } else if (winnerSeat === 0) {
     if (isZimo || scored.totalTai >= 4) {
-      pachinkoFX.setAura('rainbow', 2600);
+      pachinkoFX.setAura('rainbow', 2400);
       audio.kyuin();
-      audio.coinCascade(1500);
-      fx.goldenRain(52);
-      const myToken = mountToken;
-      (async () => {
-        await lcdStage.showPopup({
-          state: 'win',
-          title: isZimo ? '自摸!' : '胡牌!',
-          subtitle: `${scored.totalTai} 台大勝・+${fmt(amount)}`,
-          duration: 1150
-        });
-        if (!containerRef || myToken !== mountToken) return;
-        const cRes = await pachinkoFX.playCutin({
-          text: isZimo ? '🌈 確定・自摸胡牌!!' : '🌈 確定・大牌胡牌!!',
-          sub: `${scored.totalTai} 台大勝・+${fmt(amount)} 籌碼`,
-          tier: 'rainbow',
-          imageKey: 'kakutei'
-        });
-        if (cRes.aborted || !containerRef || myToken !== mountToken) return;
-        if (scored.totalTai >= 8) {
-          await pachinkoFX.playYakumono({
-            title: '役滿級大牌!!',
-            subtitle: `${scored.totalTai} 台稱霸雀壇`,
-            tier: 'rainbow'
-          });
-        }
-      })();
+      audio.coinCascade(1300);
+      fx.goldenRain(45);
+      lcdStage.showPopup({ state: 'win', title: isZimo ? '自摸!' : '胡牌!', subtitle: `${scored.totalTai} 台大勝・+${fmt(winnerGain)}`, duration: 1150 });
     } else {
       audio.win();
       fx.coinBurst(20);
     }
   } else {
-    const paid = wallet.forceDebit(amount);
-    delta = -paid;
     audio.lose();
   }
+
   state.statusMsg = headline;
   state.resultModal = {
-    winner,
-    title: headline,
+    winnerSeat,
+    title: allBankrupt ? '🏆 雀壇清桌制霸！' : headline,
     items: scored.items,
     totalTai: scored.totalTai,
-    delta
+    delta: state.playerLastDelta,
+    drained: drainedAny,
+    allBankrupt,
+    clearBonus
   };
   render();
 }
@@ -546,16 +628,15 @@ function finishRound(winner, scored, headline, { isZimo = false } = {}) {
 function buildFloatingActions() {
   if (state.phase === 'player-turn') {
     const btns = [];
-    if (canHu(state.playerHand, state.playerMelds)) {
+    if (canHu(state.hands[0], state.melds[0], state.activeTileTypes)) {
       btns.push(`<button type="button" class="btn-gold" id="mj-zimo-btn">🎉 自摸胡牌</button>`);
     }
-    const ankans = getAnkanOptions(state.playerHand);
+    const ankans = getAnkanOptions(state.hands[0], state.activeTileTypes);
     if (ankans.length > 0 && state.wall.length > 0) {
       btns.push(`<button type="button" class="btn-emerald" id="mj-ankan-btn" data-tile="${ankans[0]}">暗槓 ${tileLabel(ankans[0])}</button>`);
     }
     return btns.join('');
   }
-
   if (state.phase === 'player-claim' && state.claimActions) {
     const ca = state.claimActions;
     const btns = [];
@@ -563,7 +644,7 @@ function buildFloatingActions() {
     if (ca.canKong && state.wall.length > 0) btns.push(`<button type="button" class="btn-emerald" id="mj-kong-btn">槓</button>`);
     if (ca.canPong) btns.push(`<button type="button" class="btn-emerald" id="mj-pong-btn">碰</button>`);
     ca.chiOpts.forEach((opt, i) => {
-      btns.push(`<button type="button" class="btn-dark" data-chi="${i}">吃 ${opt.map(wanNum).join('')}</button>`);
+      btns.push(`<button type="button" class="btn-dark" data-chi="${i}">吃 ${opt.map(tileShortLabel).join('')}</button>`);
     });
     btns.push(`<button type="button" class="btn-crimson" id="mj-pass-btn">過</button>`);
     return btns.join('');
@@ -572,23 +653,17 @@ function buildFloatingActions() {
 }
 
 function renderHandRows() {
-  const hand = state.playerHand;
+  const hand = state.hands[0] || [];
   if (hand.length === 0) return '';
   const split = Math.ceil(hand.length / 2);
   const rows = [hand.slice(0, split), hand.slice(split)];
   let globalIdx = 0;
-
   return rows.map((row) => `
     <div class="mj-hand-row">
       ${row.map((t) => {
         const idx = globalIdx;
         globalIdx += 1;
-        const cls = [
-          'mj-hand-btn',
-          tileClass(t),
-          state.selectedIdx === idx ? 'selected' : '',
-          state.drawnTileIdx === idx ? 'drawn' : ''
-        ].filter(Boolean).join(' ');
+        const cls = ['mj-hand-btn', tileClass(t), state.selectedIdx === idx ? 'selected' : '', state.drawnTileIdx === idx ? 'drawn' : ''].filter(Boolean).join(' ');
         return `<button type="button" class="${cls}" data-hidx="${idx}">${tileHtmlInner(t)}</button>`;
       }).join('')}
     </div>
@@ -597,79 +672,140 @@ function renderHandRows() {
 
 function renderTenpaiHint() {
   if (state.phase !== 'player-turn') return '';
-  if (state.selectedIdx < 0 || state.selectedIdx >= state.playerHand.length) {
-    return '<span>💡 點一下手牌可預覽「聽牌提示」，再點一次打出</span>';
+  if (state.selectedIdx < 0 || state.selectedIdx >= state.hands[0].length) {
+    return '<span>💡 點一下手牌預覽聽牌，再點一次打出</span>';
   }
-  const copy = [...state.playerHand];
+  const copy = [...state.hands[0]];
   const removed = copy.splice(state.selectedIdx, 1)[0];
-  const waits = getTenpaiWaits(copy, state.playerMelds, visibleCountMap());
-  if (waits.length === 0) {
-    return `<span>再點一次打出【${tileLabel(removed)}】（尚未聽牌）</span>`;
-  }
-  const list = waits.map((w) => `${tileLabel(w.tile)}(剩${w.left})`).join('、');
-  return `<span>🔥 打出【${tileLabel(removed)}】聽：${list}</span>`;
+  const waits = getTenpaiWaits(copy, state.melds[0], visibleCountMap(), state.activeTileTypes);
+  if (waits.length === 0) return `<span>再點一次打出【${tileLabel(removed)}】（尚未聽牌）</span>`;
+  return `<span>🔥 打出【${tileLabel(removed)}】聽：${waits.map((w) => `${tileLabel(w.tile)}(${w.left})`).join('、')}</span>`;
 }
 
 function renderMelds(melds) {
-  if (!melds.length) return '';
-  return `
-    <div class="mj-melds">
-      ${melds.map((m) => `
-        <div class="mj-meld-group">
-          ${m.tiles.map((t) => `<span class="mj-tile sm ${tileClass(t)}">${tileLabel(t)[0]}</span>`).join('')}
-        </div>
-      `).join('')}
-    </div>
-  `;
+  if (!melds || !melds.length) return '';
+  return `<div class="mj-melds">${melds.map((m) => `<div class="mj-meld-group">${m.tiles.map((t) => `<span class="mj-tile sm ${tileClass(t)}">${tileShortLabel(t)}</span>`).join('')}</div>`).join('')}</div>`;
+}
+
+function openSettings() {
+  audio.btn();
+  openUnifiedSetupModal(containerRef, {
+    title: '🀄 快速麻將・換桌設定',
+    subtitle: '2人(64張萬+字) / 3人(100張+筒) / 4人(136張全牌)',
+    playerCount: state.playerCount,
+    aiInitCash: state.aiInitCash,
+    bet: state.betPerTai,
+    betOptions: BET_UNITS,
+    betLabel: '每台底注'
+  }, ({ playerCount, aiInitCash, bet }) => {
+    state.playerCount = playerCount;
+    state.aiInitCash = aiInitCash;
+    state.betPerTai = bet;
+    state.rosterOffset += 1;
+    startNewTable();
+  });
 }
 
 function render() {
   if (!containerRef) return;
+
+  if (state.phase === 'setup') {
+    containerRef.innerHTML = `
+      <div class="game-screen mj-screen">
+        <div class="sev-ante-panel">
+          <div class="sev-hero-card">
+            <div style="font-size:23px;font-weight:900;color:#fef08a;">🀄 快速麻將（2～4 人）</div>
+            <div style="font-size:11.5px;color:#cbd5e1;line-height:1.4;">
+              2人精簡 64 張 ｜ <b>3人擴充 100 張(+筒)</b> ｜ <b>4人完整 136 張(+條)</b><br/>
+              逆時針吃碰槓胡、放槍／自摸獨立扣款與破產清桌！
+            </div>
+            <div style="font-size:11.5px;color:#7dd3fc;font-weight:800;">對戰總人數</div>
+            <div class="pk-count-row">
+              ${COUNTS.map((c) => `
+                <button type="button" class="pk-count-btn ${state.playerCount === c.n ? 'active' : ''}" data-mj-cnt="${c.n}">${c.label}</button>
+              `).join('')}
+            </div>
+            <div style="font-size:11.5px;color:#fde68a;font-weight:800;">每台底注</div>
+            <div class="sev-ante-row">
+              ${BET_UNITS.map((u) => `
+                <button type="button" class="sev-ante-btn ${state.betPerTai === u ? 'active' : ''}" data-tai="${u}">$${fmt(u)}/台</button>
+              `).join('')}
+            </div>
+            <div style="font-size:11.5px;color:#6ee7b7;font-weight:800;">💰 AI 初始籌碼</div>
+            <div class="pk-bank-row">
+              ${AI_BANKROLL_OPTIONS.map((amt) => `
+                <button type="button" class="pk-bank-btn ${state.aiInitCash === amt ? 'active' : ''}" data-mjbank="${amt}">$${fmt(amt)}</button>
+              `).join('')}
+            </div>
+            <button type="button" class="btn-gold sev-cta-btn" id="mj-setup-start">🀄 開局摸牌（${state.playerCount}人桌）</button>
+          </div>
+        </div>
+      </div>
+    `;
+    containerRef.querySelectorAll('[data-mj-cnt]').forEach((b) => {
+      b.addEventListener('click', () => { audio.btn(); state.playerCount = Number(b.dataset.mjCnt); render(); });
+    });
+    containerRef.querySelectorAll('[data-tai]').forEach((b) => {
+      b.addEventListener('click', () => { audio.chip(); state.betPerTai = Number(b.dataset.tai); render(); });
+    });
+    containerRef.querySelectorAll('[data-mjbank]').forEach((b) => {
+      b.addEventListener('click', () => { audio.btn(); state.aiInitCash = Number(b.dataset.mjbank); render(); });
+    });
+    containerRef.querySelector('#mj-setup-start')?.addEventListener('click', startNewTable);
+    return;
+  }
+
   const actionsHtml = buildFloatingActions();
+  const stripHtml = renderAiStripBar(state.tableAis, {
+    settingsBtnId: 'mj-cfg-btn',
+    showDeltas: state.phase === 'ended',
+    metaFn: (ai, idx) => {
+      if (ai.bankrupt) return '已淘汰';
+      const s = state.activeSeats.indexOf(idx);
+      return s > 0 ? `${state.hands[s]?.length ?? 0}張 · 牌山${state.wall.length}` : ai.title;
+    }
+  });
+  const aiRiversMerged = [];
+  for (let s = 1; s < state.activeCount; s += 1) {
+    (state.rivers[s] || []).forEach((t, i) => {
+      aiRiversMerged.push({ t, latest: state.lastDiscardBySeat === s && i === state.rivers[s].length - 1 });
+    });
+  }
+  const survivingCount = state.tableAis.filter((a) => !a.bankrupt).length;
+  const allBankrupt = state.tableAis.length > 0 && survivingCount === 0;
 
   containerRef.innerHTML = `
-    <div class="game-screen mj-screen">
+    <div class="game-screen mj-screen ${state.tableShake ? 'table-shake' : ''}">
+      ${stripHtml}
       <div class="mj-table">
-        <div class="mj-ai-zone">
-          <div class="mj-zone-meta">
-            <span>🤖 雀友 AI（${state.aiHand.length} 張）</span>
-            <span>剩餘牌山：${state.wall.length}</span>
-          </div>
-          <div class="mj-ai-hand">
-            ${state.aiHand.map(() => '<span class="mj-tile back"></span>').join('')}
-          </div>
-          ${renderMelds(state.aiMelds)}
-        </div>
-
         <div class="mj-river-wrap">
           <div class="mj-river">
-            ${state.aiRiver.length
-              ? state.aiRiver.map((t, i) => `<span class="mj-tile sm ${tileClass(t)} ${state.lastDiscardBy === 'ai' && i === state.aiRiver.length - 1 ? 'latest' : ''}">${isWan(t) ? `${wanNum(t)}萬` : HONOR_CN[t]}</span>`).join('')
-              : '<span style="font-size:11px;color:rgba(255,255,255,0.45);">對手河牌區</span>'}
+            ${aiRiversMerged.length
+              ? aiRiversMerged.map((it) => `<span class="mj-tile sm ${tileClass(it.t)} ${it.latest ? 'latest' : ''}">${tileShortLabel(it.t)}</span>`).join('')
+              : `<span style="font-size:11px;color:rgba(255,255,255,0.45);">對手河牌區（牌山 ${state.wall.length} 張）</span>`}
           </div>
           <div class="mj-status">${state.statusMsg}</div>
           <div class="mj-river">
-            ${state.playerRiver.length
-              ? state.playerRiver.map((t, i) => `<span class="mj-tile sm ${tileClass(t)} ${state.lastDiscardBy === 'player' && i === state.playerRiver.length - 1 ? 'latest' : ''}">${isWan(t) ? `${wanNum(t)}萬` : HONOR_CN[t]}</span>`).join('')
+            ${(state.rivers[0] || []).length
+              ? state.rivers[0].map((t, i) => `<span class="mj-tile sm ${tileClass(t)} ${state.lastDiscardBySeat === 0 && i === state.rivers[0].length - 1 ? 'latest' : ''}">${tileShortLabel(t)}</span>`).join('')
               : '<span style="font-size:11px;color:rgba(255,255,255,0.45);">你的河牌區</span>'}
           </div>
-          ${renderMelds(state.playerMelds)}
+          ${renderMelds(state.melds[0])}
         </div>
       </div>
 
       ${actionsHtml ? `<div class="mj-action-bar">${actionsHtml}</div>` : ''}
 
       <div class="mj-hand-box">
-        ${state.phase === 'idle' || state.phase === 'ended' ? `
-          <div class="mj-bet-row">
-            ${BET_UNITS.map((u) => `
-              <button type="button" class="bet-pill ${state.betPerTai === u ? 'active' : ''}" data-tai="${u}">${fmt(u)}/台</button>
-            `).join('')}
-          </div>
-          <button type="button" class="btn-gold" id="mj-start-btn" style="min-height:48px;font-size:15px;">
-            🀄 ${state.phase === 'ended' ? '再戰一局' : '開始對局'}（每台 ${fmt(state.betPerTai)}）
+        ${state.phase === 'ended' ? (allBankrupt ? `
+          <button type="button" class="btn-gold" id="mj-next-ai-btn" style="min-height:48px;font-size:14.5px;width:100%;">
+            🔄 邀請新一批 AI 重新開桌
           </button>
         ` : `
+          <button type="button" class="btn-gold" id="mj-start-btn" style="min-height:48px;font-size:15px;width:100%;">
+            🀄 下一局（剩餘 ${1 + survivingCount} 人・每台 $${fmt(state.betPerTai)}）
+          </button>
+        `) : `
           <div class="mj-tenpai-hint">${renderTenpaiHint()}</div>
           <div class="mj-hand-rows">${renderHandRows()}</div>
         `}
@@ -680,22 +816,25 @@ function render() {
       <div class="modal-backdrop">
         <div class="modal-card">
           <div class="modal-title">${state.resultModal.title}</div>
+          ${state.resultModal.allBankrupt ? `<div class="pk-clear-banner" style="margin-bottom:8px;">🏆 清桌大獲全勝！獎金 +$${fmt(state.resultModal.clearBonus)}</div>` : ''}
           ${state.resultModal.items.length ? `
-            <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px;">
+            <div style="display:flex;flex-direction:column;gap:5px;margin-bottom:10px;">
               ${state.resultModal.items.map((it) => `
-                <div style="display:flex;justify-content:space-between;font-size:14px;padding:6px 10px;background:rgba(0,0,0,0.28);border-radius:8px;">
+                <div style="display:flex;justify-content:space-between;font-size:13.5px;padding:5px 10px;background:rgba(0,0,0,0.28);border-radius:8px;">
                   <span>${it.name}</span>
                   <span class="text-gold" style="font-weight:800;">${it.tai} 台</span>
                 </div>
               `).join('')}
             </div>
-            <div style="text-align:center;font-size:18px;font-weight:900;color:${state.resultModal.delta >= 0 ? '#6ee7b7' : '#fda4af'};">
-              合計 ${state.resultModal.totalTai} 台 · ${state.resultModal.delta >= 0 ? '+' : ''}${fmt(state.resultModal.delta)} 籌碼
+            <div style="text-align:center;font-size:16.5px;font-weight:900;color:${state.resultModal.delta >= 0 ? '#6ee7b7' : '#fda4af'};">
+              合計 ${state.resultModal.totalTai} 台 · 你本局 ${state.resultModal.delta >= 0 ? '+' : ''}${fmt(state.resultModal.delta)} 籌碼${state.resultModal.drained ? ' <span class="seat-tag-drained">已榨乾</span>' : ''}
             </div>
           ` : `<p style="text-align:center;color:#b6add4;">雙方無輸贏，不計籌碼。</p>`}
           <div class="modal-actions">
             <button type="button" class="btn-dark" id="mj-modal-close">看牌面</button>
-            <button type="button" class="btn-gold" id="mj-modal-next">再來一局</button>
+            ${state.resultModal.allBankrupt
+              ? '<button type="button" class="btn-gold" id="mj-modal-next-ai">🔄 邀請新 AI</button>'
+              : `<button type="button" class="btn-gold" id="mj-modal-next">下一局(${1 + survivingCount}人)</button>`}
           </div>
         </div>
       </div>
@@ -707,30 +846,28 @@ function render() {
 
 function bindEvents() {
   if (!containerRef) return;
-
-  containerRef.querySelectorAll('.bet-pill[data-tai]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      audio.chip();
-      state.betPerTai = Number(btn.dataset.tai);
-      render();
-    });
+  containerRef.querySelector('#mj-cfg-btn')?.addEventListener('click', openSettings);
+  containerRef.querySelector('#mj-start-btn')?.addEventListener('click', startHand);
+  containerRef.querySelector('#mj-next-ai-btn')?.addEventListener('click', () => {
+    state.rosterOffset += Math.max(1, state.playerCount - 1);
+    startNewTable();
   });
-
-  containerRef.querySelector('#mj-start-btn')?.addEventListener('click', startNewGame);
-  containerRef.querySelector('#mj-modal-next')?.addEventListener('click', startNewGame);
+  containerRef.querySelector('#mj-modal-next')?.addEventListener('click', startHand);
+  containerRef.querySelector('#mj-modal-next-ai')?.addEventListener('click', () => {
+    state.rosterOffset += Math.max(1, state.playerCount - 1);
+    startNewTable();
+  });
   containerRef.querySelector('#mj-modal-close')?.addEventListener('click', () => {
     state.resultModal = null;
     render();
   });
 
-  // 手牌雙擊出牌防誤觸
   containerRef.querySelectorAll('.mj-hand-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       if (state.phase !== 'player-turn') return;
       const idx = Number(btn.dataset.hidx);
-      if (state.selectedIdx === idx) {
-        playerDiscard(idx);
-      } else {
+      if (state.selectedIdx === idx) playerDiscard(idx);
+      else {
         state.selectedIdx = idx;
         audio.mahjongTile();
         render();
@@ -739,85 +876,82 @@ function bindEvents() {
   });
 
   containerRef.querySelector('#mj-zimo-btn')?.addEventListener('click', () => {
-    const scored = scoreTai(state.playerHand, state.playerMelds, {
-      isZimo: true,
-      isRinshan: state.rinshan,
-      isHaitei: state.wall.length === 0
-    });
-    finishRound('player', scored, '🎉 自摸胡牌！', { isZimo: true });
+    const scored = scoreTai(state.hands[0], state.melds[0], { isZimo: true, isRinshan: state.rinshan, isHaitei: state.wall.length === 0 }, state.activeTileTypes);
+    finishRound(0, scored, '🎉 自摸胡牌！', { isZimo: true, discarderSeat: -1 });
   });
 
   containerRef.querySelector('#mj-ankan-btn')?.addEventListener('click', (e) => {
     const tile = e.currentTarget.dataset.tile;
-    removeTiles(state.playerHand, [tile, tile, tile, tile]);
-    state.playerMelds.push({ type: 'ankan', tiles: [tile, tile, tile, tile] });
+    removeTiles(state.hands[0], [tile, tile, tile, tile]);
+    state.melds[0].push({ type: 'ankan', tiles: [tile, tile, tile, tile] });
     audio.mahjongAction();
     showToast(`暗槓【${tileLabel(tile)}】補摸一牌！`, 'gold');
     playerDraw(true);
   });
 
   containerRef.querySelector('#mj-ron-btn')?.addEventListener('click', () => {
-    const tile = state.claimActions.tile;
-    state.aiRiver.pop();
-    const full = [...state.playerHand, tile];
-    const scored = scoreTai(full, state.playerMelds, {
-      isZimo: false,
-      isRinshan: false,
-      isHaitei: state.wall.length === 0
-    });
-    finishRound('player', scored, `🎉 榮胡【${tileLabel(tile)}】！`);
+    const ca = state.claimActions;
+    state.rivers[ca.fromSeat].pop();
+    const scored = scoreTai([...state.hands[0], ca.tile], state.melds[0], { isZimo: false, isRinshan: false, isHaitei: state.wall.length === 0 }, state.activeTileTypes);
+    finishRound(0, scored, `🎉 榮胡【${tileLabel(ca.tile)}】！`, { isZimo: false, discarderSeat: ca.fromSeat });
   });
 
   containerRef.querySelector('#mj-pong-btn')?.addEventListener('click', () => {
-    const tile = state.claimActions.tile;
-    state.aiRiver.pop();
-    removeTiles(state.playerHand, [tile, tile]);
-    state.playerMelds.push({ type: 'pong', tiles: [tile, tile, tile] });
+    const ca = state.claimActions;
+    state.rivers[ca.fromSeat].pop();
+    removeTiles(state.hands[0], [ca.tile, ca.tile]);
+    state.melds[0].push({ type: 'pong', tiles: [ca.tile, ca.tile, ca.tile] });
     state.claimActions = null;
     state.phase = 'player-turn';
     state.drawnTileIdx = -1;
     state.selectedIdx = -1;
     audio.mahjongAction();
-    state.statusMsg = `碰了【${tileLabel(tile)}】！請選擇一張牌打出`;
+    state.statusMsg = `碰了【${tileLabel(ca.tile)}】！請選擇一張牌打出`;
     render();
   });
 
   containerRef.querySelector('#mj-kong-btn')?.addEventListener('click', () => {
-    const tile = state.claimActions.tile;
-    state.aiRiver.pop();
-    removeTiles(state.playerHand, [tile, tile, tile]);
-    state.playerMelds.push({ type: 'kong', tiles: [tile, tile, tile, tile] });
+    const ca = state.claimActions;
+    state.rivers[ca.fromSeat].pop();
+    removeTiles(state.hands[0], [ca.tile, ca.tile, ca.tile]);
+    state.melds[0].push({ type: 'kong', tiles: [ca.tile, ca.tile, ca.tile, ca.tile] });
     state.claimActions = null;
     audio.mahjongAction();
-    showToast(`明槓【${tileLabel(tile)}】補摸一牌！`, 'gold');
+    showToast(`明槓【${tileLabel(ca.tile)}】補摸一牌！`, 'gold');
     playerDraw(true);
   });
 
   containerRef.querySelectorAll('button[data-chi]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const optIdx = Number(btn.dataset.chi);
       const ca = state.claimActions;
-      const combo = ca.chiOpts[optIdx];
-      state.aiRiver.pop();
+      const combo = ca.chiOpts[Number(btn.dataset.chi)];
+      state.rivers[ca.fromSeat].pop();
       const needed = [...combo];
       const remIdx = needed.indexOf(ca.tile);
       if (remIdx >= 0) needed.splice(remIdx, 1);
-      removeTiles(state.playerHand, needed);
-      state.playerMelds.push({ type: 'chi', tiles: combo });
+      removeTiles(state.hands[0], needed);
+      state.melds[0].push({ type: 'chi', tiles: combo });
       state.claimActions = null;
       state.phase = 'player-turn';
       state.drawnTileIdx = -1;
       state.selectedIdx = -1;
       audio.mahjongAction();
-      state.statusMsg = `吃了 ${combo.map(tileLabel).join('')}！請打出一張牌`;
+      state.statusMsg = `吃了 ${combo.map(tileShortLabel).join('')}！請打出一張牌`;
       render();
     });
   });
 
   containerRef.querySelector('#mj-pass-btn')?.addEventListener('click', () => {
+    const ca = state.claimActions;
     state.claimActions = null;
     audio.btn();
-    playerDraw(false);
+    const nextSeat = (ca.fromSeat + 1) % state.activeCount;
+    if (nextSeat === 0) playerDraw(false);
+    else {
+      state.phase = 'ai-turn';
+      render();
+      timers.setTimeout(() => aiTurn(nextSeat), 360);
+    }
   });
 }
 

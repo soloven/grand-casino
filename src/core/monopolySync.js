@@ -1,4 +1,7 @@
 import { wallet } from './wallet.js';
+import { getProfileByIndex } from './aiRoster.js';
+
+export const AI_PAWN_COLORS = ['#e11d48', '#9333ea', '#d97706'];
 
 const SAVE_KEY = 'casino_monopoly_state';
 export const MAP_VERSION = 'taiwan_highway_v3';
@@ -91,8 +94,15 @@ export function upgradeCost(tile) {
   return Math.round((tile?.price || 1000) * 0.65);
 }
 
+export function ownerMatches(propOwner, targetOwner) {
+  if (!propOwner) return false;
+  if (targetOwner === 'ai') return propOwner === 'ai' || propOwner === 'ai0';
+  if (targetOwner === 'ai0') return propOwner === 'ai0' || propOwner === 'ai';
+  return propOwner === targetOwner;
+}
+
 export function countProps(state, owner = 'player') {
-  return Object.values(state.properties || {}).filter((p) => p && p.owner === owner).length;
+  return Object.values(state.properties || {}).filter((p) => p && ownerMatches(p.owner, owner)).length;
 }
 
 export function calcPropertyAssets(state, owner = 'player') {
@@ -101,7 +111,7 @@ export function calcPropertyAssets(state, owner = 'player') {
   for (const tile of TILES) {
     if (tile.type !== 'prop') continue;
     const p = props[tile.id];
-    if (p && p.owner === owner) {
+    if (p && ownerMatches(p.owner, owner)) {
       total += tile.price + (Math.max(1, p.level) - 1) * upgradeCost(tile);
     }
   }
@@ -136,12 +146,60 @@ export function calcDestinationReward(state) {
   return Math.min(2400, 380 + owned * 100 + levels * 60 + streak * 90);
 }
 
+function makeAiSlots(aiCount, initCash = 5000, profileOffset = 0) {
+  const count = Math.max(1, Math.min(3, Math.floor(Number(aiCount) || 1)));
+  const cash = Math.max(0, Math.floor(Number(initCash) || 5000));
+  const out = [];
+  for (let i = 0; i < count; i += 1) {
+    const pIdx = (profileOffset + i) % 5;
+    const prof = getProfileByIndex(pIdx);
+    out.push({
+      slotId: `ai${i}`,
+      profileIdx: pIdx,
+      name: prof.name,
+      icon: prof.icon,
+      title: prof.title,
+      color: AI_PAWN_COLORS[i % AI_PAWN_COLORS.length],
+      pos: 0,
+      cash,
+      initCash: cash,
+      bankrupt: false,
+      god: null,
+      cards: ['remote', 'dismiss'],
+      turtle: 0,
+      stay: 0,
+      duelStreak: 0
+    });
+  }
+  return out;
+}
+
+function mirrorPrimaryAi(s) {
+  const a0 = Array.isArray(s.ais) && s.ais[0] ? s.ais[0] : null;
+  if (!a0) return;
+  s.aiPos = a0.pos;
+  s.aiCash = a0.cash;
+  s.aiBankrupt = Boolean(a0.bankrupt);
+  s.aiProfileIdx = a0.profileIdx;
+  s.aiGod = a0.god || null;
+  s.aiCards = Array.isArray(a0.cards) ? a0.cards : [];
+  s.aiTurtle = a0.turtle || 0;
+  s.aiStay = a0.stay || 0;
+  s.aiDuelStreak = a0.duelStreak || 0;
+}
+
 function defaultState() {
-  return {
+  const ais = makeAiSlots(1, 5000, 0);
+  const s = {
     mapVersion: MAP_VERSION,
+    playerCount: 2, // 2 | 3 | 4
+    ais,
     playerPos: 0,
     aiPos: 0,
-    aiCash: 15000,
+    aiProfileIdx: 0,
+    aiInitCash: 5000,
+    aiCash: 5000,
+    aiBankrupt: false,
     playerShields: 1,
     turn: 'player',
     lastDice: 1,
@@ -176,6 +234,8 @@ function defaultState() {
     playerDuelStreak: 0,
     aiDuelStreak: 0
   };
+  mirrorPrimaryAi(s);
+  return s;
 }
 
 function normalize(raw) {
@@ -225,9 +285,65 @@ function normalize(raw) {
   if (refundAi > 0) merged.aiCash = (Number(merged.aiCash) || 0) + refundAi;
   if (refundPlayer > 0) merged._pendingPlayerRefund = refundPlayer;
 
+  merged.playerCount = Math.max(2, Math.min(4, Math.floor(Number(merged.playerCount) || 2)));
+  merged.aiInitCash = Number.isFinite(Number(merged.aiInitCash)) && Number(merged.aiInitCash) >= 1000
+    ? Math.floor(Number(merged.aiInitCash))
+    : 5000;
+  merged.aiProfileIdx = Math.max(0, Math.floor(Number(merged.aiProfileIdx) || 0)) % 5;
+
+  // 確保 ais 陣列長度與 playerCount-1 一致，並相容舊存檔
+  const needAiCount = merged.playerCount - 1;
+  if (!Array.isArray(raw?.ais) || raw.ais.length === 0) {
+    const built = makeAiSlots(needAiCount, merged.aiInitCash, merged.aiProfileIdx);
+    built[0].pos = ((Math.floor(Number(merged.aiPos) || 0) % len) + len) % len;
+    built[0].cash = Number.isFinite(Number(merged.aiCash)) ? Math.max(0, Math.floor(Number(merged.aiCash))) : merged.aiInitCash;
+    built[0].bankrupt = Boolean(merged.aiBankrupt);
+    built[0].god = merged.aiGod || null;
+    built[0].turtle = Math.max(0, Math.floor(Number(merged.aiTurtle) || 0));
+    built[0].stay = Math.max(0, Math.floor(Number(merged.aiStay) || 0));
+    built[0].duelStreak = Math.max(0, Math.floor(Number(merged.aiDuelStreak) || 0));
+    merged.ais = built;
+  } else {
+    merged.ais = raw.ais.slice(0, needAiCount).map((a, i) => {
+      const pIdx = Math.max(0, Math.floor(Number(a?.profileIdx ?? (merged.aiProfileIdx + i)) || 0)) % 5;
+      const prof = getProfileByIndex(pIdx);
+      return {
+        slotId: `ai${i}`,
+        profileIdx: pIdx,
+        name: prof.name,
+        icon: prof.icon,
+        title: prof.title,
+        color: AI_PAWN_COLORS[i % AI_PAWN_COLORS.length],
+        pos: ((Math.floor(Number(a?.pos) || 0) % len) + len) % len,
+        cash: Number.isFinite(Number(a?.cash)) ? Math.max(0, Math.floor(Number(a.cash))) : merged.aiInitCash,
+        initCash: Number.isFinite(Number(a?.initCash)) ? Math.max(0, Math.floor(Number(a.initCash))) : merged.aiInitCash,
+        bankrupt: Boolean(a?.bankrupt),
+        god: a?.god || null,
+        cards: Array.isArray(a?.cards) ? a.cards.slice(0, 5) : ['remote', 'dismiss'],
+        turtle: Math.max(0, Math.floor(Number(a?.turtle) || 0)),
+        stay: Math.max(0, Math.floor(Number(a?.stay) || 0)),
+        duelStreak: Math.max(0, Math.floor(Number(a?.duelStreak) || 0))
+      };
+    });
+    while (merged.ais.length < needAiCount) {
+      const idx = merged.ais.length;
+      const extra = makeAiSlots(1, merged.aiInitCash, (merged.aiProfileIdx + idx) % 5)[0];
+      extra.slotId = `ai${idx}`;
+      extra.color = AI_PAWN_COLORS[idx % AI_PAWN_COLORS.length];
+      merged.ais.push(extra);
+    }
+  }
+  // 相容舊版 owner: 'ai' → 'ai0'
+  for (const k of Object.keys(merged.properties)) {
+    const p = merged.properties[k];
+    if (p && p.owner === 'ai') p.owner = 'ai0';
+  }
+  if (merged.turn === 'ai') merged.turn = 'ai0';
+  mirrorPrimaryAi(merged);
+
   merged.playerPos = ((Math.floor(Number(merged.playerPos) || 0) % len) + len) % len;
-  merged.aiPos = ((Math.floor(Number(merged.aiPos) || 0) % len) + len) % len;
-  merged.aiCash = Number.isFinite(Number(merged.aiCash)) ? Math.max(0, Math.floor(Number(merged.aiCash))) : 15000;
+  merged.aiCash = Number.isFinite(Number(merged.aiCash)) ? Math.max(0, Math.floor(Number(merged.aiCash))) : merged.aiInitCash;
+  merged.aiBankrupt = Boolean(merged.aiBankrupt);
   merged.playerShields = Number.isFinite(Number(merged.playerShields)) ? Math.max(0, Math.floor(Number(merged.playerShields))) : 0;
   merged.lastDice = Math.max(1, Math.min(6, Math.floor(Number(merged.lastDice) || 1)));
   merged.round = Math.max(1, Math.floor(Number(merged.round) || 1));
@@ -335,10 +451,22 @@ function reload() {
 function update(mutator) {
   const prevPov = state.povertyGod;
   const prevGodId = state.playerGod?.id || null;
+  const prevAiCash = state.aiCash;
+  const prevAiPos = state.aiPos;
+  const prevAiBankrupt = state.aiBankrupt;
+  const prevAiGod = state.aiGod;
   if (typeof mutator === 'function') {
     mutator(state);
   } else if (mutator && typeof mutator === 'object') {
     Object.assign(state, mutator);
+  }
+  // 確保外部只修改舊欄位（例如推幣機／舊呼叫點）或直接改 ais[0] 皆雙向同步
+  if (Array.isArray(state.ais) && state.ais[0]) {
+    if (state.aiCash !== prevAiCash && state.ais[0].cash === prevAiCash) state.ais[0].cash = state.aiCash;
+    if (state.aiPos !== prevAiPos && state.ais[0].pos === prevAiPos) state.ais[0].pos = state.aiPos;
+    if (state.aiBankrupt !== prevAiBankrupt && state.ais[0].bankrupt === prevAiBankrupt) state.ais[0].bankrupt = state.aiBankrupt;
+    if (state.aiGod !== prevAiGod && state.ais[0].god === prevAiGod) state.ais[0].god = state.aiGod;
+    mirrorPrimaryAi(state);
   }
   // 確保從大富翁端設定 playerGod 時也能自動更新 povertyGod（反之亦然）
   if (state.playerGod?.id !== prevGodId) {
@@ -352,16 +480,28 @@ function update(mutator) {
   return state;
 }
 
-function resetBoard() {
+function resetBoard({ playerCount = null, aiInitCash = null, nextAi = false } = {}) {
   const keepTickets = state.freeDiceTickets;
   const keepAutoBuy = state.autoBuy;
   const keepStash = state.stashDice;
   const keepPassBy = state.passByDuel;
+  const chosenCount = [2, 3, 4].includes(Number(playerCount))
+    ? Number(playerCount)
+    : (state.playerCount || 2);
+  const chosenCash = Number.isFinite(Number(aiInitCash)) && Number(aiInitCash) >= 1000
+    ? Math.floor(Number(aiInitCash))
+    : (state.aiInitCash || 5000);
+  const nextIdx = nextAi ? (state.aiProfileIdx + 1) % 5 : state.aiProfileIdx;
   state = defaultState();
+  state.playerCount = chosenCount;
   state.freeDiceTickets = keepTickets;
   state.autoBuy = keepAutoBuy;
   state.stashDice = keepStash;
   state.passByDuel = keepPassBy;
+  state.aiInitCash = chosenCash;
+  state.aiProfileIdx = nextIdx;
+  state.ais = makeAiSlots(chosenCount - 1, chosenCash, nextIdx);
+  mirrorPrimaryAi(state);
   state.destinationId = pickNextDestination(0);
   persist();
   emit();

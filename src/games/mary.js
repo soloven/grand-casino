@@ -3,6 +3,12 @@ import { audio } from '../core/audio.js';
 import { fx } from '../core/fx.js';
 import { pachinkoFX } from '../core/pachinkoFX.js';
 import { lcdStage } from '../core/lcdStage.js';
+import {
+  DEFAULT_AI_BANKROLL,
+  pickOpponents,
+  simulateTournamentRound
+} from '../core/aiRoster.js';
+import { openUnifiedSetupModal, renderAiStripBar } from '../components/tableSetupModal.js';
 import { createTimers, fmt, showToast } from '../core/ui.js';
 
 const BET_UNIT = 100;
@@ -59,6 +65,15 @@ let timers = null;
 let containerRef = null;
 let mountToken = 0;
 let state = {
+  configured: false,
+  playerCount: 1,
+  aiInitCash: DEFAULT_AI_BANKROLL,
+  rosterOffset: 0,
+  tableAis: [],
+  ante: 100,
+  tableShake: false,
+  allBankrupt: false,
+  clearBonus: 0,
   bets: Object.fromEntries(BET_ITEMS.map((i) => [i.id, 0])),
   lastBets: Object.fromEntries(BET_ITEMS.map((i) => [i.id, 0])),
   activeIdx: 0,
@@ -70,6 +85,33 @@ let state = {
   hiloBusy: false,
   message: '押注水果後按 ▶️ 開始跑燈！'
 };
+
+function openMarySettings() {
+  audio.btn();
+  openUnifiedSetupModal(containerRef, {
+    title: '🍎 懷舊小瑪莉・對戰設定',
+    subtitle: '可選 1 人單機，或 2～4 人籌碼淘汰錦標賽！',
+    allowSolo: true,
+    playerCount: state.playerCount,
+    aiInitCash: state.aiInitCash,
+    bet: state.ante,
+    betOptions: [100, 500, 1000],
+    betLabel: 'AI 同步單注',
+    ctaLabel: '🍎 確認進場',
+    showCancel: state.configured
+  }, ({ playerCount, aiInitCash, bet }) => {
+    state.configured = true;
+    state.playerCount = playerCount;
+    state.aiInitCash = aiInitCash;
+    state.ante = bet;
+    state.allBankrupt = false;
+    state.clearBonus = 0;
+    state.tableShake = false;
+    state.rosterOffset += 1;
+    state.tableAis = playerCount >= 2 ? pickOpponents(playerCount - 1, aiInitCash, state.rosterOffset) : [];
+    render();
+  });
+}
 
 function totalBetAmount(bets = state.bets) {
   return Object.values(bets).reduce((sum, n) => sum + n, 0) * BET_UNIT;
@@ -114,7 +156,8 @@ function render() {
   }).join('');
 
   containerRef.innerHTML = `
-    <div class="game-screen mary-screen">
+    <div class="game-screen mary-screen ${state.tableShake ? 'table-shake' : ''}">
+      ${renderAiStripBar(state.tableAis, { settingsBtnId: 'mary-cfg-btn', soloLabel: '單人小瑪莉', showDeltas: !state.spinning })}
       <div class="mary-board" id="mary-board">
         ${cellsHtml}
         <div class="mary-center">
@@ -173,6 +216,8 @@ function render() {
 
 function bindEvents() {
   if (!containerRef) return;
+
+  containerRef.querySelector('#mary-cfg-btn')?.addEventListener('click', openMarySettings);
 
   containerRef.querySelectorAll('.mary-bet-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -392,6 +437,33 @@ function finishWin(won, msg) {
     state.message = msg;
     audio.lose();
   }
+  if (state.tableAis.length > 0 && !state.allBankrupt) {
+    const tRes = simulateTournamentRound(state.tableAis, state.ante, Math.min(100, state.ante));
+    if (tRes.newlyBankrupt.length > 0) {
+      state.tableShake = true;
+      audio.bankruptStamp();
+      timers.setTimeout(() => {
+        state.tableShake = false;
+        containerRef?.querySelector('.mary-screen')?.classList.remove('table-shake');
+      }, 420);
+      showToast(`💸 ${tRes.newlyBankrupt.map((a) => `${a.icon}${a.name}`).join('、')} 破產淘汰！`, 'gold');
+    }
+    if (tRes.allBankrupt) {
+      state.allBankrupt = true;
+      state.clearBonus = state.ante * 5;
+      wallet.credit(state.clearBonus);
+      audio.tableClearFanfare();
+      fx.goldenRain(45);
+      lcdStage.showPopup({
+        state: 'win',
+        title: '🏆 小瑪莉霸主!',
+        subtitle: `全場 AI 破產・額外獎金 +$${fmt(state.clearBonus)}`,
+        payout: state.clearBonus,
+        duration: 2100
+      });
+      state.message = `🏆 清桌大獲全勝！獎金 +$${fmt(state.clearBonus)}！`;
+    }
+  }
   render();
 }
 
@@ -473,6 +545,9 @@ export function mount(container) {
   state.spinning = false;
   state.hiloBusy = false;
   render();
+  if (!state.configured) {
+    openMarySettings();
+  }
 }
 
 export function unmount() {

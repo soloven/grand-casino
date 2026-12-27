@@ -12,6 +12,7 @@ import {
   EVENTS,
   EVENT_MAP,
   createEnemy,
+  createEnemySquad,
   rollNextIntent
 } from './adventure/data.js';
 import {
@@ -126,10 +127,32 @@ function renderHud() {
 
 // ---------- Tower Map View ----------
 
+function getLivingEnemies() {
+  if (!Array.isArray(save.enemies) || save.enemies.length === 0) {
+    if (save.enemy) save.enemies = [save.enemy];
+    else return [];
+  }
+  return save.enemies.filter((x) => x && x.hp > 0);
+}
+
+function getActiveTarget() {
+  if (!Array.isArray(save.enemies) || save.enemies.length === 0) {
+    if (save.enemy) save.enemies = [save.enemy];
+    else return null;
+  }
+  if (save.targetIdx < 0 || save.targetIdx >= save.enemies.length || save.enemies[save.targetIdx].hp <= 0) {
+    const next = save.enemies.findIndex((x) => x && x.hp > 0);
+    save.targetIdx = next >= 0 ? next : 0;
+  }
+  save.enemy = save.enemies[save.targetIdx] || save.enemies[0];
+  return save.enemy;
+}
+
 function renderMapView() {
   const map = save.map;
   const availIds = new Set(getAvailableNextIds(map, save.currentNodeId));
   const visitedSet = new Set(save.visitedIds || []);
+  const ec = save.enemyCount || 1;
 
   // SVG Edges in 340x680 coordinate space matching node xRatio/yRatio
   const edges = [];
@@ -183,6 +206,11 @@ function renderMapView() {
   }).join('');
 
   return `
+    <div class="adv-squad-bar">
+      <button type="button" class="adv-squad-btn ${ec === 1 ? 'active' : ''}" data-tw-ec="1">1v1 單挑 (×1)</button>
+      <button type="button" class="adv-squad-btn ${ec === 2 ? 'active' : ''}" data-tw-ec="2">1v2 混戰 (×1.6)</button>
+      <button type="button" class="adv-squad-btn ${ec === 3 ? 'active' : ''}" data-tw-ec="3">1v3 圍攻 (×2.3)</button>
+    </div>
     <div class="tower-map-scroll" id="tw-map-scroll">
       <div class="tower-map-header">
         <div class="tower-map-title">🗺️ 賭神之塔 ${save.loop > 1 ? `· 無盡輪迴第 ${save.loop} 層` : '· 爬塔選路'}</div>
@@ -258,10 +286,53 @@ function renderArenaContent() {
 }
 
 function renderBattleView() {
-  const e = save.enemy;
+  const squad = Array.isArray(save.enemies) && save.enemies.length > 0
+    ? save.enemies
+    : (save.enemy ? [save.enemy] : []);
+  const e = getActiveTarget() || squad[0];
   const ePct = Math.max(0, Math.min(100, Math.round((e.hp / e.maxHp) * 100)));
   const pPct = Math.max(0, Math.min(100, Math.round((save.playerHp / save.playerMaxHp) * 100)));
   const intent = e.intent || { type: 'atk', value: e.atk, label: `⚔️ ${e.atk}` };
+
+  const enemiesHtml = squad.length <= 1
+    ? `
+      <div class="adv-enemy-card ${enemyShake ? 'shake' : ''}" style="${e.kind === 'boss' ? 'border-color:#fde047;' : e.kind === 'elite' ? 'border-color:#a855f7;' : ''}">
+        <div class="adv-enemy-avatar">${e.icon}</div>
+        <div class="adv-enemy-info">
+          <div class="adv-enemy-name">
+            <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${e.name}</span>
+            <span class="adv-intent ${e.stunned ? 'stunned' : ''}">${e.stunned ? '💫 暈眩' : intent.label}</span>
+          </div>
+          <div class="hp-bar">
+            <div class="hp-fill enemy" style="width:${ePct}%;"></div>
+            <div class="hp-text">HP ${Math.max(0, e.hp)}/${e.maxHp}${e.shield > 0 ? ` · 🛡️${e.shield}` : ''}</div>
+          </div>
+        </div>
+        ${enemyFloat ? `<div class="adv-float-dmg ${enemyFloat.cls}">${enemyFloat.text}</div>` : ''}
+      </div>
+    `
+    : `
+      <div class="adv-enemies-row cnt-${squad.length} ${enemyShake ? 'shake' : ''}">
+        ${squad.map((en, idx) => {
+          const pct = Math.max(0, Math.min(100, Math.round((en.hp / en.maxHp) * 100)));
+          const dead = en.hp <= 0;
+          const isTgt = !dead && idx === save.targetIdx;
+          const it = en.intent || { label: `⚔️${en.atk}` };
+          return `
+            <button type="button" class="adv-enemy-mini ${isTgt ? 'targeted' : ''} ${dead ? 'dead' : ''}" data-tw-target="${idx}" ${dead ? 'disabled' : ''}>
+              <div class="adv-em-top">${isTgt ? '🎯' : ''}${en.name}</div>
+              <div class="adv-em-icon">${en.icon}</div>
+              <div class="adv-em-intent">${dead ? '💀 擊破' : (en.stunned ? '💫 暈眩' : it.label)}</div>
+              <div class="hp-bar" style="height:12px;width:100%;">
+                <div class="hp-fill enemy" style="width:${pct}%;"></div>
+                <div class="hp-text" style="font-size:8.5px;">${Math.max(0, en.hp)}/${en.maxHp}${en.shield > 0 ? `🛡${en.shield}` : ''}</div>
+              </div>
+              ${isTgt && enemyFloat ? `<div class="adv-float-dmg ${enemyFloat.cls}">${enemyFloat.text}</div>` : ''}
+            </button>
+          `;
+        }).join('')}
+      </div>
+    `;
 
   const consumableHtml = Object.entries(save.items || {})
     .filter(([id, n]) => n > 0 && ITEM_MAP[id])
@@ -278,20 +349,7 @@ function renderBattleView() {
 
   return `
     <div class="game-screen adv-screen">
-      <div class="adv-enemy-card ${enemyShake ? 'shake' : ''}" style="${e.kind === 'boss' ? 'border-color:#fde047;' : e.kind === 'elite' ? 'border-color:#a855f7;' : ''}">
-        <div class="adv-enemy-avatar">${e.icon}</div>
-        <div class="adv-enemy-info">
-          <div class="adv-enemy-name">
-            <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${e.name}</span>
-            <span class="adv-intent ${e.stunned ? 'stunned' : ''}">${e.stunned ? '💫 暈眩' : intent.label}</span>
-          </div>
-          <div class="hp-bar">
-            <div class="hp-fill enemy" style="width:${ePct}%;"></div>
-            <div class="hp-text">HP ${Math.max(0, e.hp)}/${e.maxHp}${e.shield > 0 ? ` · 🛡️${e.shield}` : ''}</div>
-          </div>
-        </div>
-        ${enemyFloat ? `<div class="adv-float-dmg ${enemyFloat.cls}">${enemyFloat.text}</div>` : ''}
-      </div>
+      ${enemiesHtml}
 
       ${(buffTags.length || consumableHtml) ? `
         <div style="display:flex;flex-direction:column;gap:4px;">
@@ -674,11 +732,16 @@ function enterNode(nodeId) {
   busy = false;
 
   if (node.type === 'battle' || node.type === 'elite' || node.type === 'boss') {
-    save.enemy = createEnemy(node.type, node.floor, save.loop);
+    const ec = save.enemyCount || 1;
+    save.enemies = createEnemySquad(node.type, node.floor, save.loop, ec);
+    save.targetIdx = 0;
+    save.enemy = save.enemies[0];
     save.shield = getRelicCount(save, 'first_strike') * 12 + (save.nextBattleShield || 0);
     save.nextBattleShield = 0;
     save.view = 'battle';
-    save.log = `遭遇 ${save.enemy.name}！選擇招式或先使用道具！`;
+    save.log = ec > 1
+      ? `遭遇 ${ec} 名強敵！點擊敵方卡片切換鎖定目標！`
+      : `遭遇 ${save.enemy.name}！選擇招式或先使用道具！`;
   } else if (node.type === 'event') {
     const unused = EVENTS.filter((e) => !save.usedEventIds.includes(e.id));
     const pool = unused.length > 0 ? unused : EVENTS;
@@ -832,13 +895,19 @@ function useConsumableInBattle(itemId) {
 // ---------- Combat Resolution ----------
 
 function checkEnemyDefeated() {
-  if (save.enemy.hp > 0) return false;
-  save.enemy.hp = 0;
-  save.kills += 1;
+  const living = getLivingEnemies();
+  if (living.length > 0) {
+    getActiveTarget();
+    return false;
+  }
+  const squad = Array.isArray(save.enemies) && save.enemies.length > 0 ? save.enemies : [save.enemy];
+  const killsAdd = squad.length;
+  save.kills += killsAdd;
 
   const magnetBonus = getRelicCount(save, 'magnet') * 50;
   const godMult = 1 + getRelicCount(save, 'god') * 0.3;
-  const reward = Math.round((save.enemy.reward + magnetBonus) * godMult);
+  const baseReward = squad[0]?.reward || save.enemy?.reward || 300;
+  const reward = Math.round((baseReward + magnetBonus) * godMult);
   wallet.credit(reward);
   save.totalReward += reward;
   save.lastBattleReward = reward;
@@ -867,15 +936,27 @@ function checkEnemyDefeated() {
   return true;
 }
 
-function dealDamageToEnemy(rawDmg) {
-  let dmg = rawDmg;
-  if (save.enemy.shield > 0) {
-    const abs = Math.min(save.enemy.shield, dmg);
-    save.enemy.shield -= abs;
-    dmg -= abs;
+function dealDamageToEnemy(rawDmg, splashRatio = 0) {
+  const tgt = getActiveTarget();
+  if (!tgt) return 0;
+  const applyOne = (en, amt) => {
+    let dmg = amt;
+    if (en.shield > 0) {
+      const abs = Math.min(en.shield, dmg);
+      en.shield -= abs;
+      dmg -= abs;
+    }
+    en.hp = Math.max(0, en.hp - dmg);
+    return dmg;
+  };
+  const dealt = applyOne(tgt, rawDmg);
+  if (splashRatio > 0 && Array.isArray(save.enemies)) {
+    const spAmt = Math.max(1, Math.round(rawDmg * splashRatio));
+    for (const en of save.enemies) {
+      if (en !== tgt && en.hp > 0) applyOne(en, spAmt);
+    }
   }
-  save.enemy.hp = Math.max(0, save.enemy.hp - dmg);
-  return dmg;
+  return dealt;
 }
 
 function applyDamageToPlayer(rawAmt) {
@@ -890,33 +971,38 @@ function runEnemyTurn() {
   if (!containerRef || save.view !== 'battle') return;
   timers.setTimeout(() => {
     if (!containerRef || save.view !== 'battle') return;
-    const e = save.enemy;
-    if (e.stunned) {
-      e.stunned = false;
-      save.log += ' · 敵人暈眩跳過行動！';
+    const living = getLivingEnemies();
+    let totalHit = 0;
+    let totalHitsCount = 0;
+    for (const e of living) {
+      if (e.stunned) {
+        e.stunned = false;
+        e.intent = rollNextIntent(e);
+        continue;
+      }
+      const intent = e.intent || { type: 'atk', value: e.atk };
+      if (intent.type === 'shield') {
+        e.shield = (e.shield || 0) + intent.value;
+      } else if (intent.type === 'double') {
+        totalHit += applyDamageToPlayer(intent.value);
+        totalHit += applyDamageToPlayer(intent.value);
+        totalHitsCount += 2;
+      } else {
+        totalHit += applyDamageToPlayer(intent.value);
+        totalHitsCount += 1;
+      }
       e.intent = rollNextIntent(e);
-      save.shield += getRelicCount(save, 'vest') * 6;
-      busy = false;
-      persist();
-      render();
-      return;
     }
-
-    const intent = e.intent || { type: 'atk', value: e.atk };
-    if (intent.type === 'shield') {
-      e.shield = (e.shield || 0) + intent.value;
-      audio.shield();
-      spawnEnemyDmg(`+${intent.value}盾`, 'heal');
-    } else if (intent.type === 'double') {
-      const d1 = applyDamageToPlayer(intent.value);
-      const d2 = applyDamageToPlayer(intent.value);
-      const tot = d1 + d2;
-      if (tot > 0) { audio.hit(); spawnPlayerDmg(`-${tot} (2連)`, 'hurt'); }
-      else { audio.shield(); spawnPlayerDmg('全格擋!', 'heal'); }
+    if (totalHitsCount > 0) {
+      if (totalHit > 0) {
+        audio.hit();
+        spawnPlayerDmg(`-${totalHit}${living.length > 1 ? ` (${living.length}敵)` : ''}`, 'hurt');
+      } else {
+        audio.shield();
+        spawnPlayerDmg('全格擋!', 'heal');
+      }
     } else {
-      const real = applyDamageToPlayer(intent.value);
-      if (real > 0) { audio.hit(); spawnPlayerDmg(`-${real}`, 'hurt'); }
-      else { audio.shield(); spawnPlayerDmg('格擋!', 'heal'); }
+      save.log += ' · 敵方全體受制/集盾！';
     }
 
     if (save.playerHp <= 0) {
@@ -928,9 +1014,8 @@ function runEnemyTurn() {
       return;
     }
 
-    // 準備下一回合意圖與防彈衣護盾
-    e.intent = rollNextIntent(e);
     save.shield += getRelicCount(save, 'vest') * 6;
+    getActiveTarget();
     busy = false;
     persist();
     render();
@@ -1001,7 +1086,7 @@ function useSlotSlash() {
     } else {
       const base = (mainSym === '🔥' ? 18 : 13) + gloveBonus;
       const dmg = applyDmgMult(base * mult);
-      dealDamageToEnemy(dmg);
+      dealDamageToEnemy(dmg, mult >= 3 ? 0.35 : 0);
       if (mult >= 3) audio.crit(); else audio.hit();
       spawnEnemyDmg(`-${dmg}${mult >= 3 ? '!' : ''}`);
       summary = `${mainSym} 造成 ${dmg} 傷害`;
@@ -1080,7 +1165,7 @@ async function bjStand() {
     if (cRes.aborted || !containerRef || myToken !== mountToken) { busy = false; return; }
 
     const dmg = applyDmgMult(55 + bonus);
-    dealDamageToEnemy(dmg);
+    dealDamageToEnemy(dmg, 0.35);
     save.enemy.stunned = true;
     audio.crit();
     fx.goldenRain(36);
@@ -1212,6 +1297,30 @@ function bindEvents() {
     save.view = 'map';
     persist();
     render();
+  });
+
+  // Squad count selector on Map
+  containerRef.querySelectorAll('[data-tw-ec]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      audio.chip();
+      save.enemyCount = Number(btn.dataset.twEc);
+      persist();
+      showToast(`已切換為 1v${save.enemyCount} 戰鬥模式！`, 'gold');
+      render();
+    });
+  });
+
+  // Switch target enemy in multi-enemy battle
+  containerRef.querySelectorAll('[data-tw-target]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.twTarget);
+      if (!save.enemies?.[idx] || save.enemies[idx].hp <= 0) return;
+      audio.btn();
+      save.targetIdx = idx;
+      save.enemy = save.enemies[idx];
+      persist();
+      render();
+    });
   });
 
   // Map nodes

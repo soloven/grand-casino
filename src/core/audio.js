@@ -863,5 +863,65 @@ export const audio = {
       tone({ freq: f * 2, dur: 0.18, type: 'triangle', gain: 0.03, delay: i * 0.025 });
     });
     vibrate([20, 25, 40]);
+  },
+
+  // ========== 排七 & 經典接龍撲克音效 ==========
+
+  cardCover() {
+    // 排七蓋牌悶響
+    noiseBurst({ dur: 0.06, gain: 0.12, cutoff: 760 });
+    tone({ freq: 190, endFreq: 95, dur: 0.09, type: 'triangle', gain: 0.13 });
+    vibrate(14);
+  },
+
+  solitaireChain(step = 0) {
+    // 接龍連續收牌五聲音階遞增叮噹聲
+    const scale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98, 1760, 2093];
+    const f = scale[Math.max(0, Math.floor(step)) % scale.length];
+    tone({ freq: f, dur: 0.11, type: 'triangle', gain: 0.11 });
+    tone({ freq: f * 1.5, dur: 0.08, type: 'sine', gain: 0.045, delay: 0.02 });
+    vibrate(10);
+  },
+
+  // ========== 大老二 & 十三支音效 ==========
+
+  gunShot() {
+    // 十三支「🔫 打槍！」雙連響
+    noiseBurst({ dur: 0.09, gain: 0.2, cutoff: 1900 });
+    tone({ freq: 210, endFreq: 52, dur: 0.13, type: 'sawtooth', gain: 0.17 });
+    noiseBurst({ dur: 0.1, gain: 0.22, delay: 0.14, cutoff: 2300 });
+    tone({ freq: 240, endFreq: 48, dur: 0.15, type: 'sawtooth', gain: 0.19, delay: 0.14 });
+    vibrate([30, 35, 55]);
+  },
+
+  monsterPlay() {
+    // 大老二鐵支／同花順怪物牌震撼音
+    tone({ freq: 140, endFreq: 45, dur: 0.26, type: 'sawtooth', gain: 0.2 });
+    noiseBurst({ dur: 0.12, gain: 0.14, cutoff: 1200 });
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      tone({ freq: f, dur: 0.18, type: 'triangle', gain: 0.1, delay: 0.04 + i * 0.035 });
+    });
+    vibrate([40, 25, 65]);
+  },
+
+  // ========== AI 破產蓋章 & 清桌制霸音效 ==========
+
+  bankruptStamp() {
+    // 重重蓋下「破產」紅印的悶響 + 金屬震音
+    noiseBurst({ dur: 0.085, gain: 0.24, cutoff: 1100 });
+    tone({ freq: 155, endFreq: 42, dur: 0.24, type: 'sawtooth', gain: 0.22 });
+    tone({ freq: 120, endFreq: 38, dur: 0.26, type: 'triangle', gain: 0.18, delay: 0.01 });
+    tone({ freq: 880, endFreq: 520, dur: 0.16, type: 'square', gain: 0.055, delay: 0.04 });
+    vibrate([50, 30, 90]);
+  },
+
+  tableClearFanfare() {
+    // 清桌制霸凱旋和弦
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98];
+    notes.forEach((f, i) => {
+      tone({ freq: f, dur: 0.24, type: i < 3 ? 'triangle' : 'sine', gain: 0.11, delay: i * 0.075 });
+      tone({ freq: f * 0.5, dur: 0.18, type: 'square', gain: 0.038, delay: i * 0.075 });
+    });
+    vibrate([30, 25, 30, 25, 110]);
   }
 };

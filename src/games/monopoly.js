@@ -8,6 +8,7 @@ import {
   stepsToDestination
 } from '../core/monopolySync.js';
 import { stockMarket } from '../core/stockMarket.js';
+import { AI_BANKROLL_OPTIONS, getProfileByIndex } from '../core/aiRoster.js';
 import { fmt } from '../core/ui.js';
 import { GODS } from './monopoly/data.js';
 import { mountMonopoly25D } from './monopoly/gameView.js';
@@ -61,6 +62,8 @@ function render() {
   const god = ms.playerGod ? GODS[ms.playerGod.id] : null;
   const destTile = TILES[ms.destinationId] || TILES[0];
   const dist = stepsToDestination(ms.playerPos, ms.destinationId);
+  const aiCount = Math.max(1, (ms.playerCount || 2) - 1);
+  const aiList = Array.isArray(ms.ais) && ms.ais.length > 0 ? ms.ais : [getProfileByIndex(ms.aiProfileIdx)];
 
   containerRef.innerHTML = `
     <div class="m25-launcher-wrap">
@@ -68,8 +71,8 @@ function render() {
         <span class="m25-l-badge">🏝️ 台灣 28 格環島 · 大富翁 4 系統</span>
         <div class="m25-l-title">2.5D 台灣環島大富翁</div>
         <div class="m25-l-sub">
-          自由拖曳縮放立體台灣島、4 大高鐵站瞬移、3 階段拔地建築、<br/>
-          5 大經典神明附身、8 張道具卡與推幣機即時雙向連動！
+          支援 <b>2～4 人同棋盤多色棋子</b>、4 大高鐵站瞬移、<br/>
+          3 階段拔地建築、5 大神明附身與推幣機即時雙向連動！
         </div>
 
         <div class="m25-l-stats">
@@ -82,13 +85,27 @@ function render() {
             <b>🏠 ${owned} 座</b>
           </div>
           <div class="m25-l-stat">
-            <small>目前附身神明</small>
-            <b>${god ? `${god.icon} ${god.name} (${ms.playerGod.turns})` : '無'}</b>
+            <small>目前同場對手（${ms.playerCount || 2}人桌）</small>
+            <b>${aiList.map((a) => `${a.icon}${a.bankrupt ? '💸' : ''}`).join(' ')} (${aiCount}位)</b>
           </div>
           <div class="m25-l-stat">
-            <small>推幣機免費幸運骰</small>
-            <b>🎟️ ${ms.freeDiceTickets} 張</b>
+            <small>目前神明 / 免費骰</small>
+            <b>${god ? `${god.icon}${ms.playerGod.turns}` : '無'} / 🎟️${ms.freeDiceTickets}</b>
           </div>
+        </div>
+
+        <div style="font-size:11.5px;color:#7dd3fc;font-weight:800;">👥 對戰總人數（切換將重開棋盤）</div>
+        <div class="m25-bank-row" style="grid-template-columns:repeat(3, minmax(0, 1fr));">
+          ${[2, 3, 4].map((n) => `
+            <button type="button" class="m25-bank-btn ${(ms.playerCount || 2) === n ? 'active' : ''}" data-mcnt="${n}">${n}人 (1v${n - 1})</button>
+          `).join('')}
+        </div>
+
+        <div style="font-size:11.5px;color:#6ee7b7;font-weight:800;">💰 新局 AI 初始籌碼</div>
+        <div class="m25-bank-row">
+          ${AI_BANKROLL_OPTIONS.map((amt) => `
+            <button type="button" class="m25-bank-btn ${ms.aiInitCash === amt ? 'active' : ''}" data-mbank="${amt}">$${fmt(amt)}</button>
+          `).join('')}
         </div>
 
         <div style="font-size:12px;color:#7dd3fc;font-weight:800;">
@@ -105,6 +122,21 @@ function render() {
     </div>
   `;
 
+  containerRef.querySelectorAll('[data-mcnt]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      audio.btn();
+      const val = Number(btn.dataset.mcnt);
+      monopolySync.resetBoard({ playerCount: val, aiInitCash: ms.aiInitCash });
+      stockMarket.resetAiForNewBoard();
+    });
+  });
+  containerRef.querySelectorAll('[data-mbank]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      audio.btn();
+      const val = Number(btn.dataset.mbank);
+      monopolySync.update((d) => { d.aiInitCash = val; });
+    });
+  });
   containerRef.querySelector('#m25-launch-win')?.addEventListener('click', launchStandalone);
   containerRef.querySelector('#m25-launch-inline')?.addEventListener('click', () => {
     audio.btn();

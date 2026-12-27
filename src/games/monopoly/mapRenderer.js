@@ -110,7 +110,7 @@ export function createTaiwanMapRenderer(canvas, { getState, onTileTap = () => {}
   let inputLocked = false;
   let shakeTime = 0;
   const clashFx = { active: false, x: 0, y: 0, life: 0, maxLife: 1.05, bolts: [] };
-  const loserFx = { player: null, ai: null };
+  const loserFx = { player: null, ai: null, ai0: null, ai1: null, ai2: null };
 
   // 預先生成星點光暈
   const stars = Array.from({ length: 28 }, (_, i) => ({
@@ -122,7 +122,10 @@ export function createTaiwanMapRenderer(canvas, { getState, onTileTap = () => {}
 
   const pawnAnim = {
     player: { active: false, x: TILES[0].x, y: TILES[0].y, z: 0 },
-    ai: { active: false, x: TILES[0].x, y: TILES[0].y, z: 0 }
+    ai: { active: false, x: TILES[0].x, y: TILES[0].y, z: 0 },
+    ai0: { active: false, x: TILES[0].x, y: TILES[0].y, z: 0 },
+    ai1: { active: false, x: TILES[0].x, y: TILES[0].y, z: 0 },
+    ai2: { active: false, x: TILES[0].x, y: TILES[0].y, z: 0 }
   };
 
   function clampCamera() {
@@ -233,7 +236,7 @@ export function createTaiwanMapRenderer(canvas, { getState, onTileTap = () => {}
   }
 
   function triggerLoserKnockback(who) {
-    if (who !== 'player' && who !== 'ai') return;
+    if (!who) return;
     loserFx[who] = { life: 0, maxLife: 1.45 };
   }
 
@@ -269,18 +272,25 @@ export function createTaiwanMapRenderer(canvas, { getState, onTileTap = () => {}
     });
   }
 
+  function ownerColorHex(owner) {
+    if (owner === 'player') return { fill: '#0ea5e9', stroke: '#38bdf8', bg: 'rgba(56, 189, 248, 0.32)', tower: '#1d4ed8', mid: '#1e3a8a', nodeFill: '#0c4a6e' };
+    if (owner === 'ai1') return { fill: '#9333ea', stroke: '#c084fc', bg: 'rgba(192, 132, 252, 0.32)', tower: '#7e22ce', mid: '#581c87', nodeFill: '#4c1d95' };
+    if (owner === 'ai2') return { fill: '#d97706', stroke: '#fbbf24', bg: 'rgba(251, 191, 36, 0.32)', tower: '#b45309', mid: '#78350f', nodeFill: '#78350f' };
+    return { fill: '#e11d48', stroke: '#fb7185', bg: 'rgba(244, 63, 94, 0.34)', tower: '#b91c1c', mid: '#7f1d1d', nodeFill: '#7f1d1d' };
+  }
+
   // 繪製 2.5D 建築（縮小為 0.78×，貼合內陸且絕不蓋住標籤）
   function drawBuilding(t, prop) {
     const pop = buildPopTimers.has(t.id) ? buildPopTimers.get(t.id) : 1;
     const bounce = (pop < 1 ? 1 + Math.sin(pop * Math.PI) * 0.32 : 1) * 0.78;
-    const isPlayer = prop.owner === 'player';
+    const oc = ownerColorHex(prop.owner);
 
     ctx.save();
     ctx.translate(t.bx, t.by);
     ctx.scale(bounce, bounce);
 
-    ctx.fillStyle = isPlayer ? 'rgba(56, 189, 248, 0.32)' : 'rgba(244, 63, 94, 0.34)';
-    ctx.strokeStyle = isPlayer ? '#38bdf8' : '#fb7185';
+    ctx.fillStyle = oc.bg;
+    ctx.strokeStyle = oc.stroke;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.ellipse(0, 6, 24, 11, 0, 0, Math.PI * 2);
@@ -301,7 +311,7 @@ export function createTaiwanMapRenderer(canvas, { getState, onTileTap = () => {}
       ctx.arc(16, -12, 4.2, 0, Math.PI * 2);
       ctx.fill();
     } else if (prop.level === 2) {
-      ctx.fillStyle = isPlayer ? '#1e3a8a' : '#7f1d1d';
+      ctx.fillStyle = oc.mid;
       ctx.fillRect(-19, -34, 38, 38);
       ctx.strokeStyle = '#fde047';
       ctx.lineWidth = 2;
@@ -323,7 +333,7 @@ export function createTaiwanMapRenderer(canvas, { getState, onTileTap = () => {}
     } else {
       const beamG = ctx.createLinearGradient(0, -92, 0, -44);
       beamG.addColorStop(0, 'rgba(254, 240, 138, 0)');
-      beamG.addColorStop(1, isPlayer ? 'rgba(56, 189, 248, 0.55)' : 'rgba(251, 191, 36, 0.65)');
+      beamG.addColorStop(1, oc.bg);
       ctx.fillStyle = beamG;
       ctx.beginPath();
       ctx.moveTo(-16, -92);
@@ -336,7 +346,7 @@ export function createTaiwanMapRenderer(canvas, { getState, onTileTap = () => {}
       const towerG = ctx.createLinearGradient(-15, -62, 15, 4);
       towerG.addColorStop(0, '#fef08a');
       towerG.addColorStop(0.5, '#f59e0b');
-      towerG.addColorStop(1, isPlayer ? '#1d4ed8' : '#b91c1c');
+      towerG.addColorStop(1, oc.tower);
       ctx.fillStyle = towerG;
       ctx.fillRect(-13, -54, 26, 58);
       ctx.strokeStyle = '#fffbeb';
@@ -512,7 +522,7 @@ export function createTaiwanMapRenderer(canvas, { getState, onTileTap = () => {}
     ctx.restore();
   }
 
-  function drawPawn(who, x, y, z, godObj, turtleTurns, hasDuelShield = false) {
+  function drawPawn(who, x, y, z, godObj, turtleTurns, hasDuelShield = false, { color = '#e11d48', icon = '🤵', ox = 0 } = {}) {
     const isP = who === 'player';
     const lfx = loserFx[who];
     let wobbleX = 0;
@@ -526,10 +536,10 @@ export function createTaiwanMapRenderer(canvas, { getState, onTileTap = () => {}
     ctx.save();
     ctx.fillStyle = `rgba(0, 0, 0, ${Math.max(0.2, 0.52 - (z + knockZ) * 0.008)})`;
     ctx.beginPath();
-    ctx.ellipse(x + (isP ? -6 : 6) + wobbleX, y + 4, 14, 6.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(x + ox + wobbleX, y + 4, 14, 6.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    const px = x + (isP ? -6 : 6) + wobbleX;
+    const px = x + ox + wobbleX;
     const py = y - 14 - z - knockZ;
 
     if (hasDuelShield) {
@@ -564,7 +574,7 @@ export function createTaiwanMapRenderer(canvas, { getState, onTileTap = () => {}
       ctx.restore();
     }
 
-    ctx.fillStyle = isP ? '#0ea5e9' : '#e11d48';
+    ctx.fillStyle = isP ? '#0ea5e9' : color;
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 2.6;
     ctx.beginPath();
@@ -575,7 +585,7 @@ export function createTaiwanMapRenderer(canvas, { getState, onTileTap = () => {}
     ctx.font = '18px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(isP ? '🧑' : '🤵', px, py + 1);
+    ctx.fillText(isP ? '🧑' : icon, px, py + 1);
 
     if (turtleTurns > 0) {
       ctx.font = '13px sans-serif';
@@ -864,7 +874,7 @@ export function createTaiwanMapRenderer(canvas, { getState, onTileTap = () => {}
       const isDest = i === ms.destinationId;
       const isSel = selectableTiles.has(i);
       const isPrevEnd = previewPath.length > 0 && previewPath[previewPath.length - 1] === i;
-      const hasPawn = i === ms.playerPos || i === ms.aiPos;
+      const hasPawn = i === ms.playerPos || (ms.ais || []).some((a) => !a.bankrupt && a.pos === i);
       const hasGod = ms.mapGods.some((g) => g.tileId === i);
       const hasBlock = Boolean(ms.roadblocks[i]);
       const baseR = (t.hub ? 15.5 : 12) * nodeScale;
@@ -888,12 +898,8 @@ export function createTaiwanMapRenderer(canvas, { getState, onTileTap = () => {}
       ctx.fill();
 
       // 節點圓點
-      ctx.fillStyle = prop
-        ? (prop.owner === 'player' ? '#0c4a6e' : '#7f1d1d')
-        : '#121830';
-      ctx.strokeStyle = prop
-        ? (prop.owner === 'player' ? '#38bdf8' : '#fb7185')
-        : t.color;
+      ctx.fillStyle = prop ? ownerColorHex(prop.owner).nodeFill : '#121830';
+      ctx.strokeStyle = prop ? ownerColorHex(prop.owner).stroke : t.color;
       ctx.lineWidth = prop || t.hub ? 3.5 : 2.8;
       ctx.beginPath();
       ctx.arc(0, 0, baseR, 0, Math.PI * 2);
@@ -970,10 +976,22 @@ export function createTaiwanMapRenderer(canvas, { getState, onTileTap = () => {}
       if (t && gd) entities.push({ y: t.y + 6, draw: () => drawMapGod(t, gd) });
     }
     const pPos = pawnAnim.player.active ? pawnAnim.player : { x: TILES[ms.playerPos].x, y: TILES[ms.playerPos].y, z: 0 };
-    const aPos = pawnAnim.ai.active ? pawnAnim.ai : { x: TILES[ms.aiPos].x, y: TILES[ms.aiPos].y, z: 0 };
     const hasDuelShield = ms.duelShield > 0;
-    entities.push({ y: pPos.y + 12, draw: () => drawPawn('player', pPos.x, pPos.y, pPos.z, ms.playerGod, ms.playerTurtle, hasDuelShield) });
-    entities.push({ y: aPos.y + 11, draw: () => drawPawn('ai', aPos.x, aPos.y, aPos.z, ms.aiGod, ms.aiTurtle, hasDuelShield) });
+    const offsets = [-12, 12, -4, 4];
+    entities.push({
+      y: pPos.y + 12,
+      draw: () => drawPawn('player', pPos.x, pPos.y, pPos.z, ms.playerGod, ms.playerTurtle, hasDuelShield, { ox: offsets[0] })
+    });
+    (ms.ais || []).forEach((a, idx) => {
+      if (a.bankrupt) return;
+      const anim = pawnAnim[a.slotId] || pawnAnim.ai;
+      const ap = anim && anim.active ? anim : { x: TILES[a.pos].x, y: TILES[a.pos].y, z: 0 };
+      const ox = offsets[(idx + 1) % offsets.length];
+      entities.push({
+        y: ap.y + 11 - idx * 0.1,
+        draw: () => drawPawn(a.slotId, ap.x, ap.y, ap.z, a.god, a.turtle, hasDuelShield, { color: a.color, icon: a.icon, ox })
+      });
+    });
     entities.sort((a, b) => a.y - b.y);
     entities.forEach((e) => e.draw());
 
@@ -1069,13 +1087,11 @@ export function createTaiwanMapRenderer(canvas, { getState, onTileTap = () => {}
       clashFx.life += dt;
       if (clashFx.life >= clashFx.maxLife) clashFx.active = false;
     }
-    if (loserFx.player) {
-      loserFx.player.life += dt;
-      if (loserFx.player.life >= loserFx.player.maxLife) loserFx.player = null;
-    }
-    if (loserFx.ai) {
-      loserFx.ai.life += dt;
-      if (loserFx.ai.life >= loserFx.ai.maxLife) loserFx.ai = null;
+    for (const k of ['player', 'ai', 'ai0', 'ai1', 'ai2']) {
+      if (loserFx[k]) {
+        loserFx[k].life += dt;
+        if (loserFx[k].life >= loserFx[k].maxLife) loserFx[k] = null;
+      }
     }
 
     if (targetCam) {

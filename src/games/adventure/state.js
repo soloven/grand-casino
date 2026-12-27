@@ -27,6 +27,9 @@ export function defaultTowerState(loop = 1, carry = null) {
       forceDouble6: false
     },
     enemy: null,
+    enemies: [],
+    enemyCount: 1, // 1 | 2 | 3
+    targetIdx: 0,
     activeNodeType: null,
     activeEventId: null,
     eventResult: null,
@@ -60,7 +63,12 @@ export function loadTowerSave() {
       },
       visitedIds: Array.isArray(parsed.visitedIds) ? parsed.visitedIds : [],
       usedEventIds: Array.isArray(parsed.usedEventIds) ? parsed.usedEventIds : [],
-      relicChoices: Array.isArray(parsed.relicChoices) ? parsed.relicChoices : []
+      relicChoices: Array.isArray(parsed.relicChoices) ? parsed.relicChoices : [],
+      enemyCount: [1, 2, 3].includes(Number(parsed.enemyCount)) ? Number(parsed.enemyCount) : 1,
+      enemies: Array.isArray(parsed.enemies) && parsed.enemies.length > 0
+        ? parsed.enemies
+        : (parsed.enemy ? [parsed.enemy] : []),
+      targetIdx: Math.max(0, Math.floor(Number(parsed.targetIdx) || 0))
     };
   } catch {
     return defaultTowerState(1);

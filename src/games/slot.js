@@ -3,6 +3,12 @@ import { audio } from '../core/audio.js';
 import { fx } from '../core/fx.js';
 import { pachinkoFX } from '../core/pachinkoFX.js';
 import { lcdStage } from '../core/lcdStage.js';
+import {
+  DEFAULT_AI_BANKROLL,
+  pickOpponents,
+  simulateTournamentRound
+} from '../core/aiRoster.js';
+import { openUnifiedSetupModal, renderAiStripBar } from '../components/tableSetupModal.js';
 import { createTimers, fmt, showToast } from '../core/ui.js';
 
 const COLS = 3;
@@ -61,6 +67,13 @@ const drums = Array.from({ length: COLS }, (_, c) => ({
 }));
 
 let state = {
+  configured: false,
+  playerCount: 1,
+  aiInitCash: DEFAULT_AI_BANKROLL,
+  rosterOffset: 0,
+  tableAis: [],
+  allBankrupt: false,
+  clearBonus: 0,
   bet: 100,
   spinning: false,
   auto: false,
@@ -71,6 +84,48 @@ let state = {
   showPaytable: false,
   statusText: '拉下右側紅桿或點 SPIN，手動按 STOP 目押！'
 };
+
+function renderSlotAiStripHtml(showDeltas = false) {
+  return renderAiStripBar(state.tableAis, {
+    settingsBtnId: 'slot-cfg-btn',
+    soloLabel: '單人拉霸模式',
+    showDeltas
+  });
+}
+
+function updateSlotAiStrip(showDeltas = true) {
+  const host = containerRef?.querySelector('#slot-ai-strip');
+  if (!host) return;
+  host.innerHTML = renderSlotAiStripHtml(showDeltas);
+  host.querySelector('#slot-cfg-btn')?.addEventListener('click', openSlotSettings);
+}
+
+function openSlotSettings() {
+  audio.btn();
+  state.auto = false;
+  openUnifiedSetupModal(containerRef, {
+    title: '🥟 餃子拉霸・對戰設定',
+    subtitle: '可選 1 人單機，或 2～4 人籌碼淘汰錦標賽！',
+    allowSolo: true,
+    playerCount: state.playerCount,
+    aiInitCash: state.aiInitCash,
+    bet: state.bet,
+    betOptions: BET_OPTIONS,
+    betLabel: '單注金額',
+    ctaLabel: '🎰 確認進場',
+    showCancel: state.configured
+  }, ({ playerCount, aiInitCash, bet }) => {
+    state.configured = true;
+    state.playerCount = playerCount;
+    state.aiInitCash = aiInitCash;
+    state.bet = bet;
+    state.allBankrupt = false;
+    state.clearBonus = 0;
+    state.rosterOffset += 1;
+    state.tableAis = playerCount >= 2 ? pickOpponents(playerCount - 1, aiInitCash, state.rosterOffset) : [];
+    render();
+  });
+}
 
 function modLoop(v) {
   return ((v % LOOP_PX) + LOOP_PX) % LOOP_PX;
@@ -379,6 +434,33 @@ async function finalizeRound(wasFreeSpin) {
     lcdCtrl?.setState('idle');
   }
 
+  // 2～4 人淘汰錦標賽同步結算
+  if (state.tableAis.length > 0 && !state.allBankrupt) {
+    const tRes = simulateTournamentRound(state.tableAis, state.bet, Math.min(100, state.bet));
+    if (tRes.newlyBankrupt.length > 0) {
+      audio.bankruptStamp();
+      const screen = containerRef?.querySelector('.slot-screen');
+      screen?.classList.add('table-shake');
+      timers.setTimeout(() => screen?.classList.remove('table-shake'), 420);
+      showToast(`💸 ${tRes.newlyBankrupt.map((a) => `${a.icon}${a.name}`).join('、')} 破產淘汰！`, 'gold');
+    }
+    if (tRes.allBankrupt) {
+      state.allBankrupt = true;
+      state.auto = false;
+      state.clearBonus = state.bet * 5;
+      wallet.credit(state.clearBonus);
+      audio.tableClearFanfare();
+      fx.goldenRain(45);
+      lcdCtrl?.setState('win', {
+        title: '🏆 機台霸主!',
+        subtitle: `全場 AI 破產・清桌獎金 +$${fmt(state.clearBonus)}`,
+        payout: state.clearBonus
+      });
+      setStatus(`🏆 清桌大獲全勝！奪得機台霸主獎金 +$${fmt(state.clearBonus)}！`);
+    }
+    updateSlotAiStrip(true);
+  }
+
   if (state.auto && containerRef && myToken === mountToken) {
     const delay = res.totalWin >= state.bet * 4 ? 1900 : 950;
     timers.setTimeout(() => {
@@ -532,6 +614,7 @@ function render() {
 
   containerRef.innerHTML = `
     <div class="game-screen slot-screen">
+      <div id="slot-ai-strip" style="width:100%;flex-shrink:0;">${renderSlotAiStripHtml(false)}</div>
       <div class="slot-lcd-host" id="slot-lcd-host"></div>
 
       <div class="mech-cabinet-row">
@@ -633,6 +716,9 @@ function render() {
 
 function bindEvents() {
   if (!containerRef) return;
+
+  // 換桌設定
+  containerRef.querySelector('#slot-cfg-btn')?.addEventListener('click', openSlotSettings);
 
   // 賠率表
   containerRef.querySelector('#slot-paytable-btn')?.addEventListener('click', () => {
@@ -762,6 +848,9 @@ export function mount(container) {
     });
   }
   render();
+  if (!state.configured) {
+    openSlotSettings();
+  }
 }
 
 export function unmount() {

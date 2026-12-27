@@ -8,6 +8,7 @@ import './styles/coinPusher.css';
 import './styles/monopoly25d.css';
 import './styles/pinballMary.css';
 import './styles/stockMarket.css';
+import './styles/cardGames.css';
 
 import { wallet } from './core/wallet.js';
 import { audio, initAudioUnlock } from './core/audio.js';
@@ -26,6 +27,10 @@ import * as pinballMaryGame from './games/pinballMary.js';
 import * as maryGame from './games/mary.js';
 import * as blackjackGame from './games/blackjack.js';
 import * as mahjongGame from './games/mahjong.js';
+import * as sevensGame from './games/sevens.js';
+import * as solitaireGame from './games/solitaire.js';
+import * as bigTwoGame from './games/bigTwo.js';
+import * as chinesePokerGame from './games/chinesePoker.js';
 import * as monopolyGame from './games/monopoly.js';
 import * as adventureGame from './games/adventure.js';
 
@@ -36,6 +41,10 @@ const CASINO_SUBS = [
   { id: 'pinball', label: '🎯 彈珠台', mod: pinballMaryGame },
   { id: 'mary', label: '🍎 小瑪莉', mod: maryGame },
   { id: 'blackjack', label: '🃏 21點', mod: blackjackGame },
+  { id: 'sevens', label: '7️⃣ 排七', mod: sevensGame },
+  { id: 'bigtwo', label: '✌️ 大老二', mod: bigTwoGame },
+  { id: 'chinesepoker', label: '🃏 十三支', mod: chinesePokerGame },
+  { id: 'solitaire', label: '🃏 經典接龍', mod: solitaireGame },
   { id: 'mahjong', label: '🀄 快速麻將', mod: mahjongGame }
 ];
 

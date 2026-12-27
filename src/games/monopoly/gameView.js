@@ -16,6 +16,8 @@ import {
 } from '../../core/monopolySync.js';
 import { stockMarket, STOCK_DEFS, STOCK_ECONOMY_CONFIG } from '../../core/stockMarket.js';
 import { openStockTerminal } from '../../components/stockTerminal.js';
+import { lcdStage } from '../../core/lcdStage.js';
+import { AI_BANKROLL_OPTIONS, getProfileByIndex } from '../../core/aiRoster.js';
 import { fmt, createTimers, showToast } from '../../core/ui.js';
 import { GODS, GOD_IDS, CARDS, CARD_IDS, HSR_IDS, TUNNEL_PAIR, TUNNEL_TOLL, FATE_GOOD, FATE_BAD, randomCardId } from './data.js';
 import { createTaiwanMapRenderer } from './mapRenderer.js';
@@ -56,7 +58,7 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
         <div class="m25-status-row">
           <div class="m25-pchip m25-pchip-p" id="m25-chip-p">🧑 你</div>
           <button type="button" class="m25-stock-btn" id="m25-stock-btn" aria-label="打開模擬股市">📈 股市</button>
-          <div class="m25-pchip m25-pchip-a" id="m25-chip-a">🤵 小開</div>
+          <div class="m25-ai-pills-wrap" id="m25-ai-pills"></div>
         </div>
         <button type="button" class="m25-ticker" id="m25-ticker" style="display:none;"></button>
       </header>
@@ -94,7 +96,7 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
   const canvas = hostEl.querySelector('#m25-canvas');
   const walletEl = hostEl.querySelector('#m25-wallet');
   const chipPEl = hostEl.querySelector('#m25-chip-p');
-  const chipAEl = hostEl.querySelector('#m25-chip-a');
+  const aiPillsWrap = hostEl.querySelector('#m25-ai-pills');
   const tickerEl = hostEl.querySelector('#m25-ticker');
   const modeHintEl = hostEl.querySelector('#m25-mode-hint');
   const bannerEl = hostEl.querySelector('#m25-banner');
@@ -106,6 +108,194 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
   const modalLayer = hostEl.querySelector('#m25-modal-layer');
 
   const getState = () => monopolySync.getState();
+  const getAiProf = () => getProfileByIndex(getState().aiProfileIdx);
+
+  function getAiList() {
+    const ms = getState();
+    return Array.isArray(ms.ais) && ms.ais.length > 0 ? ms.ais : [];
+  }
+
+  function getAiSlot(slotId) {
+    const list = getAiList();
+    if (!slotId || slotId === 'ai') return list[0] || null;
+    return list.find((a) => a.slotId === slotId) || list[0] || null;
+  }
+
+  function nextActiveTurnAfter(curActor) {
+    const list = getAiList();
+    const order = ['player', ...list.filter((a) => !a.bankrupt).map((a) => a.slotId)];
+    if (order.length <= 1) return 'player';
+    const idx = order.indexOf(curActor);
+    if (idx < 0) return order[0];
+    return order[(idx + 1) % order.length];
+  }
+
+  function flashChipDelta(who, delta) {
+    if (!alive || !delta) return;
+    const host = who === 'player'
+      ? chipPEl
+      : aiPillsWrap?.querySelector(`[data-ai-slot="${who === 'ai' ? 'ai0' : who}"]`) || aiPillsWrap?.firstElementChild;
+    if (!host) return;
+    const tag = document.createElement('span');
+    tag.className = `chip-float ${delta > 0 ? 'pos' : 'neg'}`;
+    tag.textContent = `${delta > 0 ? '+' : '-'}$${fmt(Math.abs(delta))}`;
+    host.appendChild(tag);
+    timers.setTimeout(() => tag.remove(), 1950);
+  }
+
+  function triggerAiBankruptcyIfNeeded() {
+    const ms = getState();
+    const list = getAiList();
+    let newlyBusted = [];
+
+    monopolySync.update((d) => {
+      for (const a of (d.ais || [])) {
+        if (!a.bankrupt && a.cash <= 0) {
+          let confiscated = 0;
+          for (const [tid, p] of Object.entries(d.properties || {})) {
+            if (p && (p.owner === a.slotId || (a.slotId === 'ai0' && p.owner === 'ai'))) {
+              delete d.properties[tid];
+              confiscated += 1;
+            }
+          }
+          a.cash = 0;
+          a.bankrupt = true;
+          newlyBusted.push({ ai: { ...a }, confiscated });
+        }
+      }
+      if (newlyBusted.length > 0) {
+        d.log = newlyBusted.map((b) => `💸 ${b.ai.icon}${b.ai.name} 破產充公 ${b.confiscated} 地`).join('、');
+      }
+    });
+
+    if (newlyBusted.length === 0) return false;
+
+    const totalConfiscated = newlyBusted.reduce((s, b) => s + b.confiscated, 0);
+    root?.classList.add('table-shake');
+    timers.setTimeout(() => root?.classList.remove('table-shake'), 420);
+    audio.bankruptStamp();
+
+    const afterMs = getState();
+    const allDead = (afterMs.ais || []).length > 0 && afterMs.ais.every((a) => a.bankrupt);
+
+    if (!allDead) {
+      showToast(`💸 ${newlyBusted.map((b) => `${b.ai.icon}${b.ai.name}`).join('、')} 破產退場！（充公 ${totalConfiscated} 地）`, 'gold');
+      syncUI();
+      return false;
+    }
+
+    stockMarket.resetAiForNewBoard();
+    const clearBonus = Math.max(3000, Math.round((afterMs.aiInitCash || 5000) * 0.6 * Math.max(1, (afterMs.playerCount || 2) - 1)));
+    wallet.credit(clearBonus);
+    flashChipDelta('player', clearBonus);
+    audio.tableClearFanfare();
+    fx.goldenRain(50);
+    lcdStage.showPopup({
+      state: 'win',
+      title: '🏆 大富翁清桌大勝！',
+      subtitle: `全場對手破產・獎金 +$${fmt(clearBonus)}`,
+      payout: clearBonus,
+      duration: 2200
+    });
+    busy = false;
+    syncUI();
+
+    let nextCount = afterMs.playerCount || 2;
+    let nextCash = afterMs.aiInitCash || 5000;
+    const renderWinModal = () => {
+      openModal(`
+        <div class="pk-clear-banner" style="margin-bottom:8px;">🏆 大富翁清桌大獲全勝！</div>
+        <div class="m25-m-title">👑 所有對手已全數破產淘汰！</div>
+        <div class="m25-m-body">
+          共充公 <b>${totalConfiscated} 處</b> 台灣地產，清桌獎金：<b class="gold-txt">+$${fmt(clearBonus)}</b>！
+        </div>
+        <div style="font-size:11.5px;color:#7dd3fc;font-weight:800;margin-top:4px;">👥 下一局對戰人數</div>
+        <div class="m25-bank-row" style="grid-template-columns:repeat(3, minmax(0, 1fr));">
+          ${[2, 3, 4].map((n) => `
+            <button type="button" class="m25-bank-btn ${nextCount === n ? 'active' : ''}" data-wcnt="${n}">${n}人</button>
+          `).join('')}
+        </div>
+        <div style="font-size:11.5px;color:#6ee7b7;font-weight:800;margin-top:4px;">💰 設定新對手初始籌碼</div>
+        <div class="m25-bank-row">
+          ${AI_BANKROLL_OPTIONS.map((amt) => `
+            <button type="button" class="m25-bank-btn ${nextCash === amt ? 'active' : ''}" data-wbank="${amt}">$${fmt(amt)}</button>
+          `).join('')}
+        </div>
+        <div class="m25-m-actions" style="margin-top:10px;">
+          <button type="button" class="btn-gold" id="m25-next-rival-btn">🔄 邀請新一批對手重開新局</button>
+        </div>
+      `, (el) => {
+        el.querySelectorAll('[data-wcnt]').forEach((b) => {
+          b.addEventListener('click', () => { audio.btn(); nextCount = Number(b.dataset.wcnt); renderWinModal(); });
+        });
+        el.querySelectorAll('[data-wbank]').forEach((b) => {
+          b.addEventListener('click', () => { audio.btn(); nextCash = Number(b.dataset.wbank); renderWinModal(); });
+        });
+        el.querySelector('#m25-next-rival-btn').addEventListener('click', () => {
+          audio.chip();
+          monopolySync.resetBoard({ playerCount: nextCount, aiInitCash: nextCash, nextAi: true });
+          stockMarket.resetAiForNewBoard();
+          closeModal();
+          renderer.focusOverview();
+          showToast(`新局開啟！（${nextCount}人桌・AI 初始 $${fmt(nextCash)}）`, 'gold');
+          busy = false;
+          syncUI();
+        });
+      });
+    };
+    renderWinModal();
+    return true;
+  }
+
+  function openNewGameSetupModal() {
+    if (busy || duelCtrl || stockCtrl) return;
+    let chosenCount = getState().playerCount || 2;
+    let chosenCash = getState().aiInitCash || 5000;
+    const renderSetup = () => {
+      openModal(`
+        <div class="m25-m-title">🔄 2.5D 台灣環島・開桌設定</div>
+        <div class="m25-m-body">保留共用錢包、推幣機免費骰券與你的持股。</div>
+        <div style="font-size:11.5px;color:#7dd3fc;font-weight:800;">👥 對戰總人數（多色棋子同棋盤）</div>
+        <div class="m25-bank-row" style="grid-template-columns:repeat(3, minmax(0, 1fr));">
+          ${[2, 3, 4].map((n) => `
+            <button type="button" class="m25-bank-btn ${chosenCount === n ? 'active' : ''}" data-rcnt="${n}">${n}人 (1v${n - 1})</button>
+          `).join('')}
+        </div>
+        <div style="font-size:11.5px;color:#6ee7b7;font-weight:800;margin-top:4px;">💰 AI 初始籌碼</div>
+        <div class="m25-bank-row">
+          ${AI_BANKROLL_OPTIONS.map((amt) => `
+            <button type="button" class="m25-bank-btn ${chosenCash === amt ? 'active' : ''}" data-rbank="${amt}">$${fmt(amt)}</button>
+          `).join('')}
+        </div>
+        <div class="m25-m-actions" style="flex-direction:column;margin-top:10px;">
+          <button type="button" class="btn-gold" id="m25-rs-next">🔄 邀請新一批對手開新局</button>
+          <button type="button" class="btn-dark" id="m25-rs-cancel">取消</button>
+        </div>
+      `, (el) => {
+        el.querySelectorAll('[data-rcnt]').forEach((b) => {
+          b.addEventListener('click', () => { audio.btn(); chosenCount = Number(b.dataset.rcnt); renderSetup(); });
+        });
+        el.querySelectorAll('[data-rbank]').forEach((b) => {
+          b.addEventListener('click', () => { audio.btn(); chosenCash = Number(b.dataset.rbank); renderSetup(); });
+        });
+        el.querySelector('#m25-rs-next').addEventListener('click', () => {
+          audio.chip();
+          monopolySync.resetBoard({ playerCount: chosenCount, aiInitCash: chosenCash, nextAi: true });
+          stockMarket.resetAiForNewBoard();
+          closeModal();
+          renderer.focusOverview();
+          showToast(`已重開新局！（${chosenCount}人桌・AI $${fmt(chosenCash)}）`, 'gold');
+          syncUI();
+        });
+        el.querySelector('#m25-rs-cancel').addEventListener('click', () => {
+          audio.btn();
+          closeModal();
+          syncUI();
+        });
+      });
+    };
+    renderSetup();
+  }
 
   function showBanner(text, sub = '', color = '#fde047') {
     if (!alive || !bannerEl) return;
@@ -218,29 +408,49 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
     walletEl.textContent = fmt(wallet.getBalance());
 
     const pStockVal = stockMarket.calcTotalStockValue('player');
-    const aStockVal = stockMarket.calcTotalStockValue('ai');
     const pNet = wallet.getBalance() + calcPropertyAssets(ms, 'player') + pStockVal;
-    const aNet = ms.aiCash + calcPropertyAssets(ms, 'ai') + aStockVal;
-    const pCrown = pNet >= aNet ? '👑' : '🧑';
-    const aCrown = aNet > pNet ? '👑' : '🤵';
-    const fmtK = (v) => (v >= 10000 ? `${(v / 1000).toFixed(1)}k` : fmt(v));
+    const ais = getAiList();
+    const fmtK = (v) => (v >= 10000 ? `${(v / 1000).toFixed(1)}k` : (v >= 1000 ? `${(v / 1000).toFixed(v % 1000 === 0 ? 0 : 1)}k` : fmt(v)));
 
     const pGod = ms.playerGod ? GODS[ms.playerGod.id] : null;
-    const aGod = ms.aiGod ? GODS[ms.aiGod.id] : null;
-    const shieldIcon = ms.duelShield > 0 ? ' · 🛡️' : '';
-    const pStreak = ms.playerDuelStreak >= 2 ? ` · 🔥${ms.playerDuelStreak}` : '';
-    const pStkIcon = pStockVal > 0 ? ' · 📈' : '';
-    const aStkIcon = aStockVal > 0 ? ' · 📈' : '';
-    chipPEl.innerHTML = `${pCrown} 總$${fmtK(pNet)} 🏠${countProps(ms, 'player')}${pStkIcon}${pGod ? ` · ${pGod.icon}${ms.playerGod.turns}` : ''}${ms.playerTurtle > 0 ? ` · 🐢${ms.playerTurtle}` : ''}${pStreak}${shieldIcon}`;
-    chipAEl.innerHTML = `${aCrown} 總$${fmtK(aNet)} 🏠${countProps(ms, 'ai')}${aStkIcon}${aGod ? ` · ${aGod.icon}${ms.aiGod.turns}` : ''}${ms.aiTurtle > 0 ? ` · 🐢${ms.aiTurtle}` : ''}${shieldIcon}`;
+    const shieldIcon = ms.duelShield > 0 ? '🛡️' : '';
+    const pStreak = ms.playerDuelStreak >= 2 ? `🔥${ms.playerDuelStreak}` : '';
+    const pStkIcon = pStockVal > 0 ? '📈' : '';
+    const pTxt = `👑$${fmtK(pNet)} 🏠${countProps(ms, 'player')}${pStkIcon}${pGod ? ` ${pGod.icon}${ms.playerGod.turns}` : ''}${ms.playerTurtle > 0 ? ` 🐢${ms.playerTurtle}` : ''}${pStreak}${shieldIcon}`;
 
+    let pSpan = chipPEl.querySelector('.m25-pchip-txt');
+    if (!pSpan) {
+      pSpan = document.createElement('span');
+      pSpan.className = 'm25-pchip-txt';
+      chipPEl.innerHTML = '';
+      chipPEl.appendChild(pSpan);
+    }
+    pSpan.textContent = pTxt;
+
+    if (aiPillsWrap) {
+      const compact = ais.length >= 2;
+      aiPillsWrap.innerHTML = ais.map((a) => {
+        const propsN = countProps(ms, a.slotId);
+        const label = compact
+          ? `${a.icon}$${fmtK(a.cash)}`
+          : `${a.icon}${a.name} $${fmtK(a.cash)} 🏠${propsN}`;
+        return `
+          <div class="m25-pchip m25-pchip-a ${a.bankrupt ? 'bankrupt' : ''}" data-ai-slot="${a.slotId}" style="border-color:${a.color};">
+            <span class="m25-pchip-txt">${label}</span>
+            ${a.bankrupt ? '<span class="bankrupt-stamp">💸 破產</span>' : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    const allDead = ais.length > 0 && ais.every((a) => a.bankrupt);
     if (duelRuleBtn) {
       duelRuleBtn.classList.toggle('active', Boolean(ms.passByDuel));
     }
 
-    const locked = busy || ms.turn !== 'player' || Boolean(modalEl) || Boolean(duelCtrl) || Boolean(stockCtrl);
+    const locked = busy || allDead || ms.turn !== 'player' || Boolean(modalEl) || Boolean(duelCtrl) || Boolean(stockCtrl);
     rollBtn.disabled = locked;
-    rollBtn.textContent = ms.turn === 'player' ? (busy ? '移動中…' : '🎲 擲骰子') : '對手回合…';
+    rollBtn.textContent = allDead ? '🏆 對手已破產' : (ms.turn === 'player' ? (busy ? '移動中…' : '🎲 擲骰子') : '對手回合…');
 
     if (ms.freeDiceTickets > 0) {
       freeBtn.style.display = 'block';
@@ -282,7 +492,7 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
     const prop = ms.properties[t.id];
     const godHere = ms.mapGods.find((g) => g.tileId === t.id);
     const hasBlock = Boolean(ms.roadblocks[t.id]);
-    const ownerTxt = !prop ? '無主空地' : prop.owner === 'player' ? '🧑 你' : '🤵 澳門小開';
+    const ownerTxt = !prop ? '無主空地' : prop.owner === 'player' ? '🧑 你' : `${getAiProf().icon} ${getAiProf().name}`;
     openModal(`
       <div class="m25-m-title">${t.icon} ${t.name} <small style="color:${t.color};">[${t.region}]</small></div>
       <div class="m25-m-body">
@@ -434,7 +644,7 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
         <div class="m25-m-title">🐢 烏龜卡</div>
         <div class="m25-m-body">選擇目標，使其接下來 <b>2 回合只走 1 步</b>：</div>
         <div class="m25-m-actions" style="flex-direction:column;">
-          <button type="button" class="btn-crimson" id="m25-t-ai">🤵 對「澳門小開」施放</button>
+          <button type="button" class="btn-crimson" id="m25-t-ai">${getAiProf().icon} 對「${getAiProf().name}」施放</button>
           <button type="button" class="btn-emerald" id="m25-t-me">🧑 對「自己」施放（精準踩格）</button>
           <button type="button" class="btn-dark" id="m25-t-no">取消</button>
         </div>
@@ -444,7 +654,7 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
           monopolySync.update((d) => { d.aiTurtle = 2; });
           audio.win();
           closeModal();
-          showBanner('🐢 烏龜附身！', '澳門小開接下來 2 回合慢吞吞', '#34d399');
+          showBanner('🐢 烏龜附身！', `${getAiProf().name}接下來 2 回合慢吞吞`, '#34d399');
           syncUI();
         });
         el.querySelector('#m25-t-me').addEventListener('click', () => {
@@ -660,7 +870,7 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
     });
     if (god.good) audio.kyuin();
     else audio.povertyHaunt();
-    showBanner(`${god.icon} ${god.name}附身！`, `${who === 'player' ? '你' : '澳門小開'}：${god.quote}`, god.color);
+    showBanner(`${god.icon} ${god.name}附身！`, `${who === 'player' ? '你' : getAiProf().name}：${god.quote}`, god.color);
   }
 
   function applyStartOfTurnGod(who) {
@@ -731,6 +941,7 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
       onDone({ skipTileAfter } = {}) {
         duelCtrl = null;
         if (!alive) return;
+        if (triggerAiBankruptcyIfNeeded()) return;
         syncUI();
         if (skipTileAfter) {
           if (who === 'player') {
@@ -761,7 +972,7 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
     openModal(`
       <div class="m25-m-title">⚔️ 冤家路窄・對賭規則</div>
       <div class="m25-m-body">
-        當你與 <b>澳門小開</b> 相遇時，立刻開啟紫金對賭擂台（籌碼／搶地產／互塞神明）！<br/>
+        當你與 <b>${getAiProf().name}</b> 相遇時，立刻開啟紫金對賭擂台（籌碼／搶地產／互塞神明）！<br/>
         目前連勝：<b>🔥 ${ms.playerDuelStreak} 連勝</b>（2 連勝起獎金 ×1.5）<br/>
         免對賭盾：<b>${ms.duelShield > 0 ? '🛡️ 生效中（1 回合保護）' : '無'}</b>
       </div>
@@ -801,7 +1012,7 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
     return new Promise((resolve) => {
       openModal(`
         <div class="m25-m-title">⚔️ 擦身而過！</div>
-        <div class="m25-m-body">在 <b>【${tile.name}】</b> 與澳門小開擦身而過！<br/>是否立即停步發起「冤家路窄」對賭？</div>
+        <div class="m25-m-body">在 <b>【${tile.name}】</b> 與${getAiProf().name}擦身而過！<br/>是否立即停步發起「冤家路窄」對賭？</div>
         <div class="m25-m-actions">
           <button type="button" class="btn-gold" id="m25-pb-yes">⚔️ 立即開賭</button>
           <button type="button" class="btn-dark" id="m25-pb-no">🏃 繼續移動</button>
@@ -824,41 +1035,55 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
   function endPlayerTurn() {
     if (!alive) return;
     tickGodTurns('player');
+    const next = nextActiveTurnAfter('player');
     monopolySync.update((d) => {
       if (d.doubleIncomeTurns > 0) d.doubleIncomeTurns = Math.max(0, d.doubleIncomeTurns - 1);
       if (d.duelShield > 0) d.duelShield = Math.max(0, d.duelShield - 1);
-      d.turn = 'ai';
+      d.turn = next;
     });
+    if (next === 'player') {
+      busy = false;
+      syncUI();
+      return;
+    }
     busy = true;
     syncUI();
-    timers.setTimeout(() => runAiTurn(), 650);
+    timers.setTimeout(() => runAiTurn(next), 600);
   }
 
   async function hopMove(who, steps) {
-    let pos = who === 'player' ? getState().playerPos : getState().aiPos;
+    const isP = who === 'player';
+    let pos = isP ? getState().playerPos : (getAiSlot(who)?.pos ?? getState().aiPos);
     renderer.focusTile(pos, 0.92);
 
     for (let s = 0; s < steps; s += 1) {
       if (!alive) return;
       const next = (pos + 1) % TILES.length;
       audio.trainStep(s);
-      await renderer.animatePawnHop(who, pos, next, 195);
+      await renderer.animatePawnHop(who, pos, next, 180);
       pos = next;
       monopolySync.update((d) => {
-        if (who === 'player') d.playerPos = pos;
-        else d.aiPos = pos;
+        if (isP) d.playerPos = pos;
+        else {
+          const slot = (d.ais || []).find((a) => a.slotId === who);
+          if (slot) slot.pos = pos;
+          else d.aiPos = pos;
+        }
       });
 
       // 經過起點
       if (pos === 0) {
-        const mult = (who === 'player' && getState().doubleIncomeTurns > 0 ? 2 : 1) * (who === 'player' && getState().playerGod?.id === 'wealth' ? 2 : 1);
+        const mult = (isP && getState().doubleIncomeTurns > 0 ? 2 : 1) * (isP && getState().playerGod?.id === 'wealth' ? 2 : 1);
         const bonus = PASS_START_BONUS * mult;
-        if (who === 'player') {
+        if (isP) {
           wallet.credit(bonus);
           audio.win();
           showToast(`🏁 經過台北 101 起點！+${fmt(bonus)} 籌碼`, 'gold');
         } else {
-          monopolySync.update((d) => { d.aiCash += PASS_START_BONUS; });
+          monopolySync.update((d) => {
+            const slot = (d.ais || []).find((a) => a.slotId === who);
+            if (slot) slot.cash += PASS_START_BONUS;
+          });
         }
       }
 
@@ -901,7 +1126,7 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
       if (getState().roadblocks[pos]) {
         monopolySync.update((d) => { delete d.roadblocks[pos]; });
         audio.mechStop(2);
-        showBanner('🚧 撞上路障！', `${who === 'player' ? '你' : '澳門小開'}被迫停在【${TILES[pos].name}】`, '#facc15');
+        showBanner('🚧 撞上路障！', `${who === 'player' ? '你' : getAiProf().name}被迫停在【${TILES[pos].name}】`, '#facc15');
         break;
       }
 
@@ -1259,7 +1484,12 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
             } else {
               const fine = Math.round(toll * 1.5);
               const paid = wallet.forceDebit(fine);
-              monopolySync.update((d) => { d.aiCash += paid; });
+              monopolySync.update((d) => {
+                const slot = (d.ais || []).find((a) => a.slotId === prop.owner);
+                if (slot) slot.cash += paid;
+                else d.aiCash += paid;
+              });
+              flashChipDelta(prop.owner, paid);
               audio.lose();
               showBanner('💥 賭輸付 1.5×', `${p} VS ${a} · -$${fmt(paid)}`, '#f43f5e');
             }
@@ -1268,7 +1498,12 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
           });
           el.querySelector('#m25-pay-cash').addEventListener('click', () => {
             const paid = wallet.forceDebit(toll);
-            monopolySync.update((d) => { d.aiCash += paid; });
+            monopolySync.update((d) => {
+              const slot = (d.ais || []).find((a) => a.slotId === prop.owner);
+              if (slot) slot.cash += paid;
+              else d.aiCash += paid;
+            });
+            flashChipDelta(prop.owner, paid);
             audio.lose();
             closeModal();
             endPlayerTurn();
@@ -1278,53 +1513,85 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
       return;
     }
 
-    // AI 落點結算
-    if (tile.type === 'stock') {
-      const note = stockMarket.runAiExchangeVisit(ms);
-      showToast(note, 'info');
-    } else if (tile.type === 'prop') {
-      const prop = ms.properties[tile.id];
-      if (!prop && ms.aiCash >= tile.price) {
-        monopolySync.update((d) => {
-          d.aiCash -= tile.price;
-          d.properties[tile.id] = { owner: 'ai', level: 1 };
-        });
-        renderer.triggerBuildPop(tile.id);
-        showToast(`🤵 澳門小開買下【${tile.name}】`, 'info');
-      } else if (prop && prop.owner === 'ai' && prop.level < 3 && ms.aiCash >= upgradeCost(tile)) {
-        monopolySync.update((d) => {
-          d.aiCash -= upgradeCost(tile);
-          d.properties[tile.id].level += 1;
-        });
-        renderer.triggerBuildPop(tile.id);
-      } else if (prop && prop.owner === 'player') {
-        const rentMult = (ms.playerGod?.id === 'wealth' ? 2 : 1) * (ms.doubleIncomeTurns > 0 ? 2 : 1);
-        const toll = propRent(tile, prop) * rentMult;
-        const paid = Math.min(ms.aiCash, toll);
-        monopolySync.update((d) => { d.aiCash -= paid; });
-        wallet.credit(paid);
-        audio.win();
-        fx.coinBurst(16);
-        showToast(`💰 收租 +$${fmt(paid)}（澳門小開踩到${tile.name}）`, 'gold');
-        if (getState().aiCash <= 0) {
-          monopolySync.update((d) => { d.aiCash = 15000; });
-          wallet.credit(3000);
-          showToast('🎉 對手破產！獎金 +$3,000（已補充資金繼續）', 'gold');
+    // 多 AI 落點結算（who 為 'ai0' | 'ai1' | 'ai2'）
+    const curSlotId = who === 'ai' ? 'ai0' : who;
+    const curAi = getAiSlot(curSlotId);
+    if (curAi && !curAi.bankrupt) {
+      const aTile = TILES[curAi.pos];
+      if (aTile.type === 'stock') {
+        const note = stockMarket.runAiExchangeVisit(ms);
+        showToast(note, 'info');
+      } else if (aTile.type === 'prop') {
+        const prop = ms.properties[aTile.id];
+        if (!prop && curAi.cash >= aTile.price) {
+          monopolySync.update((d) => {
+            const s = (d.ais || []).find((a) => a.slotId === curSlotId);
+            if (!s) return;
+            s.cash = Math.max(0, s.cash - aTile.price);
+            d.properties[aTile.id] = { owner: curSlotId, level: 1 };
+          });
+          renderer.triggerBuildPop(aTile.id);
+          showToast(`${curAi.icon} ${curAi.name}買下【${aTile.name}】`, 'info');
+        } else if (prop && prop.owner === curSlotId && prop.level < 3 && curAi.cash >= upgradeCost(aTile)) {
+          monopolySync.update((d) => {
+            const s = (d.ais || []).find((a) => a.slotId === curSlotId);
+            if (!s) return;
+            s.cash = Math.max(0, s.cash - upgradeCost(aTile));
+            d.properties[aTile.id].level += 1;
+          });
+          renderer.triggerBuildPop(aTile.id);
+        } else if (prop && prop.owner === 'player') {
+          const rentMult = (ms.playerGod?.id === 'wealth' ? 2 : 1) * (ms.doubleIncomeTurns > 0 ? 2 : 1);
+          const toll = propRent(aTile, prop) * rentMult;
+          const paid = Math.min(curAi.cash, toll);
+          monopolySync.update((d) => {
+            const s = (d.ais || []).find((a) => a.slotId === curSlotId);
+            if (s) s.cash = Math.max(0, s.cash - paid);
+          });
+          wallet.credit(paid);
+          flashChipDelta('player', paid);
+          flashChipDelta(curSlotId, -paid);
+          audio.win();
+          fx.coinBurst(16);
+          showToast(`💰 收租 +$${fmt(paid)}（${curAi.name}踩到${aTile.name}${paid < toll ? '・已榨乾' : ''}）`, 'gold');
+          if (triggerAiBankruptcyIfNeeded()) return;
+        } else if (prop && prop.owner !== curSlotId) {
+          // AI 互踩過路費
+          const toll = propRent(aTile, prop);
+          const paid = Math.min(curAi.cash, toll);
+          monopolySync.update((d) => {
+            const payer = (d.ais || []).find((a) => a.slotId === curSlotId);
+            const owner = (d.ais || []).find((a) => a.slotId === prop.owner);
+            if (payer) payer.cash = Math.max(0, payer.cash - paid);
+            if (owner) owner.cash += paid;
+          });
+          flashChipDelta(curSlotId, -paid);
+          flashChipDelta(prop.owner, paid);
+          if (triggerAiBankruptcyIfNeeded()) return;
         }
       }
     }
 
     tickGodTurns('ai');
+    const nextActor = nextActiveTurnAfter(curSlotId);
     monopolySync.update((d) => {
-      if (d.duelShield > 0) d.duelShield = Math.max(0, d.duelShield - 1);
-      d.turn = 'player';
-      d.round += 1;
+      if (nextActor === 'player') {
+        if (d.duelShield > 0) d.duelShield = Math.max(0, d.duelShield - 1);
+        d.round += 1;
+      }
+      d.turn = nextActor;
     });
-    spawnGodsIfNeeded();
-    applyStartOfTurnGod('player');
-    advanceStockRound();
-    busy = false;
-    syncUI();
+
+    if (nextActor === 'player') {
+      spawnGodsIfNeeded();
+      applyStartOfTurnGod('player');
+      advanceStockRound();
+      busy = false;
+      syncUI();
+    } else {
+      syncUI();
+      timers.setTimeout(() => runAiTurn(nextActor), 560);
+    }
   }
 
   function movePlayerTurn(forcedSteps = null) {
@@ -1347,27 +1614,29 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
     timers.setTimeout(() => hopMove('player', steps), 300);
   }
 
-  function runAiTurn() {
+  function runAiTurn(slotId = 'ai0') {
     if (!alive) return;
-    applyStartOfTurnGod('ai');
-    const ms = getState();
-    // 智慧 AI：被壞神附身或玩家有好神時優先用送神卡
-    const dIdx = ms.aiCards.indexOf('dismiss');
-    if (dIdx >= 0 && ((ms.aiGod && !GODS[ms.aiGod.id].good) || (ms.playerGod && GODS[ms.playerGod.id].good))) {
-      consumeCard('ai', dIdx);
-      monopolySync.update((d) => {
-        if (d.aiGod && !GODS[d.aiGod.id].good) d.aiGod = null;
-        else if (d.playerGod && GODS[d.playerGod.id].good) d.playerGod = null;
-      });
-      audio.godBanish();
-      showToast('🤵 澳門小開使用了【送神卡】！', 'info');
+    const ai = getAiSlot(slotId);
+    if (!ai || ai.bankrupt) {
+      const next = nextActiveTurnAfter(slotId);
+      monopolySync.update((d) => { d.turn = next; });
+      if (next === 'player') { busy = false; syncUI(); }
+      else timers.setTimeout(() => runAiTurn(next), 320);
+      return;
+    }
+    if (slotId === 'ai0') {
+      applyStartOfTurnGod('ai');
+      if (triggerAiBankruptcyIfNeeded()) return;
     }
     let steps = 1 + Math.floor(Math.random() * 6);
-    if (getState().aiTurtle > 0) {
+    if (ai.turtle > 0) {
       steps = 1;
-      monopolySync.update((d) => { d.aiTurtle = Math.max(0, d.aiTurtle - 1); });
+      monopolySync.update((d) => {
+        const s = (d.ais || []).find((a) => a.slotId === slotId);
+        if (s) s.turtle = Math.max(0, s.turtle - 1);
+      });
     }
-    hopMove('ai', steps);
+    hopMove(slotId, steps);
   }
 
   // 事件綁定
@@ -1388,13 +1657,8 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
     openCardShop(false);
   });
   hostEl.querySelector('#m25-reset-btn').addEventListener('click', () => {
-    if (busy || duelCtrl || stockCtrl) return;
     audio.btn();
-    monopolySync.resetBoard();
-    stockMarket.resetAiForNewBoard();
-    renderer.focusOverview();
-    showToast('已重開 2.5D 台灣環島新局！（保留錢包、免費骰券與你的持股）', 'info');
-    syncUI();
+    openNewGameSetupModal();
   });
   stockBtn?.addEventListener('click', () => openStockOverlay());
   duelRuleBtn?.addEventListener('click', () => {
