@@ -4,6 +4,8 @@ import { fx } from '../../core/fx.js';
 import { onlineService } from '../../core/onlineService.js';
 import { roomService, AI_BACKFILL_POOL } from '../../core/roomService.js';
 import { fmt, showToast } from '../../core/ui.js';
+import { recordGameRound } from '../../core/gameHistory.js';
+import { openGameHistoryModal } from '../../ui/historyModal.js';
 import {
   rollDice,
   isValidLiarBid,
@@ -418,9 +420,11 @@ export function mountLiarsDice(container, opts = {}) {
       settledRound = gs.roundNum;
       const rr = gs.revealResult;
       const iWon = rr.winnerSeat === mySeat;
+      let payout = 0;
       if (mode === 'solo') {
         const pot = ante * (order.length - 1);
         if (iWon) {
+          payout = ante + pot;
           wallet.credit(pot, true);
           audio.bigWin();
           fx.goldenRain(36);
@@ -438,9 +442,21 @@ export function mountLiarsDice(container, opts = {}) {
           showToast(`💸 吹牛落敗 -$${fmt(ante)}`, 'error');
         }
       } else if (iWon) {
+        payout = ante * order.length;
         audio.bigWin();
         fx.goldenRain(36);
       }
+      const caller = rr.callerSeat != null ? seatInfo(rr.callerSeat).nickname : '對手';
+      recordGameRound({
+        gameId: 'liars_dice',
+        mode: mode === 'solo' ? '單人' : '多人對戰',
+        bet: ante,
+        payout,
+        net: payout - ante,
+        resultBadge: iWon ? '勝・抓吹牛成功' : '敗・吹牛失手',
+        detailText: `最後喊點：${rr.bidQty || rr.qty || '?'}個${rr.targetFace || '?'}｜實際開出 ${rr.actualCount ?? rr.actual ?? '?'} 個｜${caller} 抓牌`,
+        isWin: iWon
+      });
     }
 
     const oppSeats = order.map((_, s) => s).filter((s) => s !== mySeat);
@@ -453,6 +469,7 @@ export function mountLiarsDice(container, opts = {}) {
           <div class="dz-hub-sub" id="liar-sub-txt">共 ${gs.totalDice} 顆骰 · ${gs.onesWildActive ? '⭐ 1點萬能(飛)' : '⚠️ 齋局(1不萬能)'} · ⏱ ${remSec}s</div>
         </div>
         <div class="dz-top-tools">
+          <button type="button" class="gh-entry-btn" id="liar-hist-btn" aria-label="遊玩紀錄">📜 紀錄</button>
           <button type="button" class="dz-icon-btn" id="liar-peek-mode" title="切換常駐顯示/滑動偷看">${keepPeek ? '👁️' : '🙈'}</button>
           ${!gs.prevBid && isHost() && gs.phase === 'bid' ? `<button type="button" class="dz-icon-btn" id="liar-wild-btn">${gs.onesWildInit ? '飛' : '齋'}</button>` : ''}
           <button type="button" class="dz-icon-btn" id="liar-exit-btn">🚪</button>
@@ -526,6 +543,10 @@ export function mountLiarsDice(container, opts = {}) {
       `}
     `;
 
+    topSlot.querySelector('#liar-hist-btn')?.addEventListener('click', () => {
+      audio.btn();
+      openGameHistoryModal(arenaEl, { gameId: 'liars_dice' });
+    });
     topSlot.querySelector('#liar-exit-btn')?.addEventListener('click', () => { audio.btn(); onLeave(); });
     topSlot.querySelector('#liar-wild-btn')?.addEventListener('click', () => dispatch('toggleWild'));
     topSlot.querySelector('#liar-peek-mode')?.addEventListener('click', () => {

@@ -3,6 +3,8 @@ import { audio } from '../../core/audio.js';
 import { fx } from '../../core/fx.js';
 import { roomService } from '../../core/roomService.js';
 import { fmt, showToast } from '../../core/ui.js';
+import { recordGameRound } from '../../core/gameHistory.js';
+import { openGameHistoryModal } from '../../ui/historyModal.js';
 import {
   createFullDeck32,
   BANQI_RANK,
@@ -203,7 +205,10 @@ export function mountBanqi(container, opts = {}) {
       <div class="xq-top-bar">
         <button type="button" class="xq-btn-sm" id="xq-bq-back">🔙 返回</button>
         <div class="xq-turn-banner" id="xq-bq-banner">翻開第一顆定陣營</div>
-        <span class="xq-timer-pill" id="xq-bq-timer">${mode === 'pvp' ? `⏱ ${TURN_SEC}s` : `0/50`}</span>
+        <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+          <button type="button" class="gh-entry-btn" id="xq-bq-hist-btn" aria-label="遊玩紀錄">📜 紀錄</button>
+          <span class="xq-timer-pill" id="xq-bq-timer">${mode === 'pvp' ? `⏱ ${TURN_SEC}s` : `0/50`}</span>
+        </div>
       </div>
       <div class="xq-bq-opts">
         <button type="button" class="xq-opt-pill ${allowChain ? 'on' : ''}" id="xq-bq-chain">🔥 允許連吃</button>
@@ -274,6 +279,7 @@ export function mountBanqi(container, opts = {}) {
     }
   };
 
+  let recordedEnd = false;
   const finishMatch = (winUid, isDraw, reason) => {
     ended = true;
     selected = -1;
@@ -282,6 +288,21 @@ export function mountBanqi(container, opts = {}) {
     if (logEl) logEl.textContent = reason;
     updateHud();
     fitAndDraw();
+
+    if (!recordedEnd) {
+      recordedEnd = true;
+      const iWon = !isDraw && winUid === myId();
+      recordGameRound({
+        gameId: 'banqi',
+        mode: mode === 'solo' ? '單人' : '多人對戰',
+        bet: ante,
+        payout: isDraw ? ante : (iWon ? ante * 2 : 0),
+        net: isDraw ? 0 : (iWon ? ante : -ante),
+        resultBadge: isDraw ? '和棋' : (iWon ? '勝・吃光絕殺' : '敗・惜敗'),
+        detailText: `${mode === 'solo' ? '對手：暗棋 AI' : '連線對戰'}｜${reason}｜無吃步 ${noCaptureSteps}/50`,
+        isWin: iWon
+      });
+    }
 
     if (mode === 'solo') {
       if (isDraw) {
@@ -472,6 +493,10 @@ export function mountBanqi(container, opts = {}) {
   canvas.addEventListener('pointercancel', () => {});
 
   container.querySelector('#xq-bq-back')?.addEventListener('click', () => { audio.btn(); onBack?.(); });
+  container.querySelector('#xq-bq-hist-btn')?.addEventListener('click', () => {
+    audio.btn();
+    openGameHistoryModal(document.querySelector('#app-shell') || container, { gameId: 'banqi' });
+  });
   container.querySelector('#xq-bq-chain')?.addEventListener('click', (e) => {
     if (mode === 'pvp' && !isHost()) return;
     allowChain = !allowChain;
@@ -499,6 +524,7 @@ export function mountBanqi(container, opts = {}) {
     if (mode !== 'solo') return;
     if (!wallet.debit(ante, true)) { showToast(`籌碼不足 $${fmt(ante)}`, 'error'); return; }
     audio.chessClack();
+    recordedEnd = false;
     cells = makeCells();
     sides = {};
     turnIdx = 0;

@@ -1,6 +1,8 @@
 import { wallet } from '../../core/wallet.js';
 import { audio } from '../../core/audio.js';
 import { fx } from '../../core/fx.js';
+import { recordGameRound } from '../../core/gameHistory.js';
+import { openGameHistoryModal } from '../../ui/historyModal.js';
 import {
   monopolySync,
   TILES,
@@ -70,6 +72,7 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
         <div class="m25-status-row">
           <div class="m25-pchip m25-pchip-p" id="m25-chip-p">🧑 你</div>
           <button type="button" class="m25-stock-btn" id="m25-stock-btn" aria-label="打開模擬股市">📈 股市</button>
+          <button type="button" class="gh-entry-btn m25-hist-btn" id="m25-hist-btn" aria-label="遊玩紀錄">📜 紀錄</button>
           <div class="m25-ai-pills-wrap" id="m25-ai-pills"></div>
         </div>
         <button type="button" class="m25-ticker" id="m25-ticker" style="display:none;"></button>
@@ -200,6 +203,17 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
     stockMarket.resetAiForNewBoard();
     const clearBonus = Math.max(3000, Math.round((afterMs.aiInitCash || 5000) * 0.6 * Math.max(1, (afterMs.playerCount || 2) - 1)));
     wallet.credit(clearBonus);
+    recordGameRound({
+      gameId: 'monopoly25d',
+      mode: '單人',
+      bet: 0,
+      payout: clearBonus,
+      net: clearBonus,
+      resultBadge: '🏆 環島清桌冠軍!',
+      detailText: `擊敗全部 ${(afterMs.playerCount || 2) - 1} 名對手｜獲頒獎金 +$${fmt(clearBonus)}`,
+      isWin: true,
+      isBigWin: true
+    });
     flashChipDelta('player', clearBonus);
     audio.tableClearFanfare();
     fx.goldenRain(50);
@@ -1126,6 +1140,17 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
         const mult = (ms.doubleIncomeTurns > 0 ? 2 : 1) * (ms.playerGod?.id === 'wealth' ? 2 : 1);
         const reward = calcDestinationReward(ms) * mult;
         wallet.credit(reward);
+        recordGameRound({
+          gameId: 'monopoly25d',
+          mode: '單人',
+          bet: 0,
+          payout: reward,
+          net: reward,
+          resultBadge: `🎯 抵達【${dt.name}】`,
+          detailText: `環島目的地獎金 +$${fmt(reward)}${mult > 1 ? `（×${mult} 倍加成）` : ''}`,
+          isWin: true,
+          isBigWin: reward >= 1000
+        });
         monopolySync.update((d) => {
           d.destinationStreak += 1;
           if (d.playerGod?.id === 'poverty') d.playerGod = null;
@@ -1498,6 +1523,16 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
             if (p >= a) {
               audio.kyuin();
               showBanner('🃏 賭贏免單！', `${p} 點 VS ${a} 點`, '#34d399');
+              recordGameRound({
+                gameId: 'monopoly25d',
+                mode: '單人',
+                bet: toll,
+                payout: toll,
+                net: 0,
+                resultBadge: '🃏 賭一把免單!',
+                detailText: `【${tile.name}】比大小 ${p} 點勝 ${a} 點，免付過路費 $${fmt(toll)}`,
+                isWin: true
+              });
             } else {
               const fine = Math.round(toll * 1.5);
               const paid = wallet.forceDebit(fine);
@@ -1509,6 +1544,16 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
               flashChipDelta(prop.owner, paid);
               audio.lose();
               showBanner('💥 賭輸付 1.5×', `${p} VS ${a} · -$${fmt(paid)}`, '#f43f5e');
+              recordGameRound({
+                gameId: 'monopoly25d',
+                mode: '單人',
+                bet: paid,
+                payout: 0,
+                net: -paid,
+                resultBadge: '💥 賭一把落敗 1.5×',
+                detailText: `【${tile.name}】比大小 ${p} 點敗於 ${a} 點，賠償 $${fmt(paid)}`,
+                isWin: false
+              });
             }
             closeModal();
             endPlayerTurn();
@@ -1673,6 +1718,10 @@ export function mountMonopoly25D(hostEl, { isStandaloneWindow = false, onExit = 
   hostEl.querySelector('#m25-shop-btn').addEventListener('click', () => {
     audio.btn();
     openCardShop(false);
+  });
+  hostEl.querySelector('#m25-hist-btn')?.addEventListener('click', () => {
+    audio.btn();
+    openGameHistoryModal(document.querySelector('#standalone-monopoly-root') || document.querySelector('#app-shell') || root, { gameId: 'monopoly25d' });
   });
   hostEl.querySelector('#m25-reset-btn').addEventListener('click', () => {
     audio.btn();

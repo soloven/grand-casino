@@ -14,6 +14,7 @@ import './styles/xiangqi.css';
 import './styles/twMahjong.css';
 import './styles/diceZone.css';
 import './styles/tablet.css';
+import './styles/historyModal.css';
 import './styles/seniorScale.css';
 
 import { wallet } from './core/wallet.js';

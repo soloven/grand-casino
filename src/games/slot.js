@@ -5,6 +5,8 @@ import { pachinkoFX } from '../core/pachinkoFX.js';
 import { lcdStage } from '../core/lcdStage.js';
 import { burstConfig } from '../core/burstConfig.js';
 import { onlineService } from '../core/onlineService.js';
+import { recordGameRound } from '../core/gameHistory.js';
+import { openGameHistoryModal } from '../ui/historyModal.js';
 import {
   DEFAULT_AI_BANKROLL,
   pickOpponents,
@@ -92,6 +94,7 @@ let state = {
 function renderSlotAiStripHtml(showDeltas = false) {
   return renderAiStripBar(state.tableAis, {
     settingsBtnId: 'slot-cfg-btn',
+    historyBtnId: 'slot-hist-btn',
     soloLabel: '單人拉霸模式',
     showDeltas
   });
@@ -102,6 +105,10 @@ function updateSlotAiStrip(showDeltas = true) {
   if (!host) return;
   host.innerHTML = renderSlotAiStripHtml(showDeltas);
   host.querySelector('#slot-cfg-btn')?.addEventListener('click', openSlotSettings);
+  host.querySelector('#slot-hist-btn')?.addEventListener('click', () => {
+    audio.btn();
+    openGameHistoryModal(document.querySelector('#app-shell') || containerRef, { gameId: 'slot' });
+  });
 }
 
 function openSlotSettings() {
@@ -511,6 +518,25 @@ async function finalizeRound(wasFreeSpin) {
     lcdCtrl?.setState(state.freeSpins > 0 ? 'fever' : 'idle');
   }
 
+  const visGrid = getVisibleGrid();
+  const midIcons = [0, 1, 2].map((c) => SYMBOLS[visGrid[c]?.[1]]?.icon || '🥟');
+  const effectiveBet = wasFreeSpin ? 0 : state.bet;
+  const hitLabel = res.totalWin > 0
+    ? (res.hits.length ? res.hits.join(' · ') : `🥟×${res.scatterCount}`)
+    : (res.triggeredFree > 0 ? '觸發 FEVER RUSH' : '未連線');
+  recordGameRound({
+    gameId: 'slot',
+    mode: tournamentCtx ? '錦標賽' : '單人',
+    bet: effectiveBet,
+    payout: res.totalWin,
+    net: res.totalWin - effectiveBet,
+    resultBadge: res.triggeredFree > 0 ? '🎁 FEVER 啟動!' : (res.totalWin >= state.bet * 4 ? '777 大獎!' : (res.totalWin > 0 ? '連線中獎' : '未中獎')),
+    detailText: `中線：${midIcons.join(' ')}｜${hitLabel}${wasFreeSpin ? '（免費轉）' : ''}`,
+    visualData: { type: 'icons', items: midIcons },
+    isWin: res.totalWin > 0 || res.triggeredFree > 0,
+    isBigWin: res.totalWin >= state.bet * 4 || res.triggeredFree > 0
+  });
+
   if (wasFreeSpin && state.freeSpins === 0 && res.triggeredFree === 0) {
     pachinkoFX.setFeverMode(false);
     showToast(`🔥 FEVER RUSH 結束！總計贏得 +${fmt(state.feverTotal)} 籌碼！`, 'gold');
@@ -819,6 +845,10 @@ function bindEvents() {
 
   // 換桌設定
   containerRef.querySelector('#slot-cfg-btn')?.addEventListener('click', openSlotSettings);
+  containerRef.querySelector('#slot-hist-btn')?.addEventListener('click', () => {
+    audio.btn();
+    openGameHistoryModal(document.querySelector('#app-shell') || containerRef, { gameId: 'slot' });
+  });
 
   // 賠率表
   containerRef.querySelector('#slot-paytable-btn')?.addEventListener('click', () => {

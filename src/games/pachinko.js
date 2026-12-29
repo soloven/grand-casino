@@ -5,6 +5,8 @@ import { pachinkoFX } from '../core/pachinkoFX.js';
 import { lcdStage } from '../core/lcdStage.js';
 import { burstConfig } from '../core/burstConfig.js';
 import { onlineService } from '../core/onlineService.js';
+import { recordGameRound } from '../core/gameHistory.js';
+import { openGameHistoryModal } from '../ui/historyModal.js';
 import { createTimers, fmt, showToast } from '../core/ui.js';
 
 import {
@@ -81,6 +83,23 @@ function digitClass(n, idx) {
   return `pko-digit ${base} ${digitsRolling[idx] ? 'rolling' : ''}`;
 }
 
+let pkoSession = { spent: 0, returned: 0, ballsLent: 0, jackpots: 0 };
+
+function flushPachinkoSession(reason = '離開機台') {
+  if (pkoSession.spent <= 0 && pkoSession.returned <= 0 && pkoSession.ballsLent <= 0) return;
+  recordGameRound({
+    gameId: 'pachinko',
+    mode: tournamentCtx ? '錦標賽' : '單人',
+    bet: pkoSession.spent,
+    payout: pkoSession.returned,
+    net: pkoSession.returned - pkoSession.spent,
+    resultBadge: `場次結算・${reason}`,
+    detailText: `本場借珠 ${fmt(pkoSession.ballsLent)} 顆｜大獎 ${pkoSession.jackpots} 次｜累計投入 $${fmt(pkoSession.spent)}・收回 $${fmt(pkoSession.returned)}`,
+    isWin: pkoSession.returned > pkoSession.spent
+  });
+  pkoSession = { spent: 0, returned: 0, ballsLent: 0, jackpots: 0 };
+}
+
 function lendBalls(count = 125) {
   const cost = count * ic.rate;
   if (!wallet.debit(cost, false)) {
@@ -89,6 +108,8 @@ function lendBalls(count = 125) {
     return false;
   }
   ic.balls += count;
+  pkoSession.spent += cost;
+  pkoSession.ballsLent += count;
   saveIc();
   audio.chip();
   showToast(`已貸球 +${count} 顆鋼珠（扣除 ${fmt(cost)} 籌碼）`, 'gold');
@@ -110,6 +131,8 @@ function completeTucExchange(silent = false) {
   if (!exchangeModal) return;
   const { info } = exchangeModal;
   wallet.credit(info.totalChips, false);
+  pkoSession.returned += info.totalChips;
+  flushPachinkoSession('TUC 換金');
   if (info.snack && !ic.snacks.some((s) => s.id === info.snack.id)) {
     ic.snacks.unshift(info.snack);
     ic.snacks = ic.snacks.slice(0, 12);
@@ -139,6 +162,8 @@ function ensureBallsOrAutoLend() {
   const cost = 125 * ic.rate;
   if (wallet.debit(cost, false)) {
     ic.balls += 125;
+    pkoSession.spent += cost;
+    pkoSession.ballsLent += 125;
     saveIc();
     audio.chip();
     updateBallHud();
@@ -554,7 +579,11 @@ async function triggerBigWin(num, myToken) {
       onGoldCredit: (val) => {
         ic.balls += val;
         if (tournamentCtx) tournamentCtx.addScore(val);
-        else wallet.credit(Math.max(1, Math.round(val * ic.rate * 0.1)), false);
+        else {
+          const div = Math.max(1, Math.round(val * ic.rate * 0.1));
+          wallet.credit(div, false);
+          pkoSession.returned += div;
+        }
         updateBallHud();
       },
       onSilverCredit: (val) => {
@@ -572,6 +601,19 @@ async function triggerBigWin(num, myToken) {
       }
     });
     wallet.credit(chipDividend, false);
+    pkoSession.returned += chipDividend;
+    pkoSession.jackpots += 1;
+    recordGameRound({
+      gameId: 'pachinko',
+      mode: tournamentCtx ? '錦標賽' : '單人',
+      bet: 0,
+      payout: chipDividend,
+      net: chipDividend,
+      resultBadge: `${num}${num}${num} 大獎大發 ×${effectiveMult}`,
+      detailText: `FEVER 噴出 +${fmt(payoutBalls)} 顆鋼珠｜額外紅利 +$${fmt(chipDividend)}｜連莊 ×${String(bonusStreak).padStart(2, '0')}`,
+      isWin: true,
+      isBigWin: true
+    });
     fx.goldenRain(58);
     lcdCtrl?.setState('win', {
       title: `FEVER ×${effectiveMult}!`,
@@ -800,6 +842,7 @@ function renderMachineView() {
       <div class="pko-topbar">
         <div class="pko-ball-pill" id="pko-ball-pill">⚪ ${fmt(ic.balls)} 球</div>
         <div class="pko-top-actions">
+          <button type="button" class="gh-entry-btn" id="pko-hist-btn" aria-label="遊玩紀錄">📜 紀錄</button>
           <button type="button" class="btn-emerald pko-mini-btn" id="pko-lend-btn">💴+125</button>
           <button type="button" class="btn-dark pko-mini-btn" id="pko-settle-btn">💳結算</button>
           <button type="button" class="btn-dark pko-mini-btn" id="pko-switch-btn">🔄換台</button>
@@ -898,6 +941,10 @@ function renderMachineView() {
 function bindMachineEvents() {
   if (!containerRef) return;
 
+  containerRef.querySelector('#pko-hist-btn')?.addEventListener('click', () => {
+    audio.btn();
+    openGameHistoryModal(document.querySelector('#app-shell') || containerRef, { gameId: 'pachinko' });
+  });
   containerRef.querySelector('#pko-lend-btn')?.addEventListener('click', () => lendBalls(125));
   containerRef.querySelector('#pko-settle-btn')?.addEventListener('click', settleImmediately);
   containerRef.querySelector('#pko-switch-btn')?.addEventListener('click', () => {
@@ -1143,6 +1190,7 @@ export function mount(container, opts = {}) {
 }
 
 export function unmount() {
+  flushPachinkoSession('離開機台');
   mountToken += 1;
   if (walletUnsub) {
     walletUnsub();

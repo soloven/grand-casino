@@ -5,6 +5,8 @@ import { pachinkoFX } from '../core/pachinkoFX.js';
 import { lcdStage } from '../core/lcdStage.js';
 import { burstConfig } from '../core/burstConfig.js';
 import { onlineService } from '../core/onlineService.js';
+import { recordGameRound } from '../core/gameHistory.js';
+import { openGameHistoryModal } from '../ui/historyModal.js';
 import {
   DEFAULT_AI_BANKROLL,
   pickOpponents,
@@ -161,7 +163,7 @@ function render() {
 
   containerRef.innerHTML = `
     <div class="game-screen mary-screen ${state.tableShake ? 'table-shake' : ''}">
-      ${renderAiStripBar(state.tableAis, { settingsBtnId: 'mary-cfg-btn', soloLabel: '單人小瑪莉', showDeltas: !state.spinning })}
+      ${renderAiStripBar(state.tableAis, { settingsBtnId: 'mary-cfg-btn', historyBtnId: 'mary-hist-btn', soloLabel: '單人小瑪莉', showDeltas: !state.spinning })}
       <div class="mary-board" id="mary-board">
         ${cellsHtml}
         <div class="mary-center">
@@ -222,6 +224,10 @@ function bindEvents() {
   if (!containerRef) return;
 
   containerRef.querySelector('#mary-cfg-btn')?.addEventListener('click', openMarySettings);
+  containerRef.querySelector('#mary-hist-btn')?.addEventListener('click', () => {
+    audio.btn();
+    openGameHistoryModal(document.querySelector('#app-shell') || containerRef, { gameId: 'mary' });
+  });
 
   containerRef.querySelectorAll('.mary-bet-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -482,6 +488,21 @@ function finishWin(won, msg, allowBurst = false) {
     state.message = msg;
     audio.lose();
   }
+
+  const lastBetSum = Object.values(state.lastBets || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+  const landed = CELLS[state.activeIdx] || {};
+  recordGameRound({
+    gameId: 'mary',
+    mode: tournamentCtx ? '錦標賽' : '單人',
+    bet: tournamentCtx ? 0 : lastBetSum,
+    payout: finalWon,
+    net: finalWon - (tournamentCtx ? 0 : lastBetSum),
+    resultBadge: finalWon > 0 ? (burstMult > 1 ? `爆倍率 ×${burstMult}!` : (finalWon >= lastBetSum * 5 ? '大獎中獎!' : '跑燈中獎')) : '未押中',
+    detailText: `${msg}${burstMult > 1 ? `（爆倍率 ×${burstMult}）` : ''}`,
+    visualData: landed.icon ? { type: 'icons', items: [landed.icon] } : null,
+    isWin: finalWon > 0,
+    isBigWin: allowBurst || finalWon >= Math.max(1000, lastBetSum * 5)
+  });
   if (state.tableAis.length > 0 && !state.allBankrupt) {
     const tRes = simulateTournamentRound(state.tableAis, state.ante, Math.min(100, state.ante));
     if (tRes.newlyBankrupt.length > 0) {

@@ -3,6 +3,7 @@ import { audio } from '../core/audio.js';
 import { monopolySync } from '../core/monopolySync.js';
 import { stockMarket, STOCK_DEFS, STOCK_ECONOMY_CONFIG } from '../core/stockMarket.js';
 import { fmt, showToast } from '../core/ui.js';
+import { openGameHistoryModal } from '../ui/historyModal.js';
 
 const LIVE_INTERVAL_MS = 6000;
 const NEXT_COOLDOWN_MS = 1200;
@@ -49,6 +50,7 @@ export function openStockTerminal(hostEl, { defaultLive = false, exchangePerk = 
           <div class="stk-bal">🪙 <b id="stk-bal-val">${fmt(wallet.getBalance())}</b></div>
         </div>
         <div class="stk-head-right">
+          <button type="button" class="gh-entry-btn" id="stk-hist-btn" aria-label="交易紀錄">📜 紀錄</button>
           <button type="button" class="stk-mode-btn" id="stk-mode-toggle">回合盤</button>
           <button type="button" class="stk-gear-btn" id="stk-gear-btn" aria-label="經濟調參">⚙️</button>
           <button type="button" class="stk-close-btn" id="stk-close-btn" aria-label="關閉股市">✕</button>
@@ -747,6 +749,10 @@ export function openStockTerminal(hostEl, { defaultLive = false, exchangePerk = 
     rafId = window.requestAnimationFrame(loop);
   }
 
+  overlay.querySelector('#stk-hist-btn')?.addEventListener('click', () => {
+    audio.btn();
+    openGameHistoryModal(overlay, { gameId: 'stock_market' });
+  });
   // 事件綁定
   modeToggleBtn.addEventListener('click', () => {
     audio.btn();

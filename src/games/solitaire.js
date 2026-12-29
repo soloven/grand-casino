@@ -12,6 +12,8 @@ import {
   clearRoundFlags
 } from '../core/aiRoster.js';
 import { openUnifiedSetupModal, renderAiStripBar } from '../components/tableSetupModal.js';
+import { recordGameRound } from '../core/gameHistory.js';
+import { openGameHistoryModal } from '../ui/historyModal.js';
 import { createTimers, fmt, showToast } from '../core/ui.js';
 
 const SUITS = [
@@ -246,6 +248,17 @@ function handleVictory() {
   if (payout > 0) {
     wallet.credit(payout);
   }
+  recordGameRound({
+    gameId: 'solitaire',
+    mode: '單人',
+    bet: state.fee,
+    payout,
+    net: payout - state.fee,
+    resultBadge: isRace ? '🏆 接龍競速奪冠' : '👑 接龍大通關!',
+    detailText: isRace ? `競速擊敗 ${state.tableAis.length} 名對手，贏得獎池 $${fmt(payout)}` : `完成接龍收牌，步數 ${state.moves || 0} 步`,
+    isWin: true,
+    isBigWin: payout >= Math.max(500, state.fee * 3)
+  });
   state.allBankrupt = false;
   state.clearBonus = 0;
 
@@ -713,6 +726,7 @@ function render() {
   const fCount = countFoundations();
   const stripHtml = renderAiStripBar(state.tableAis, {
     settingsBtnId: 'sol-cfg-btn',
+    historyBtnId: 'sol-hist-btn',
     soloLabel: '單人接龍',
     showDeltas: false,
     progressFn: (ai) => ai.progress || 0
@@ -797,6 +811,10 @@ function render() {
     if (!canAuto || autoTimerRunning) return;
     autoTimerRunning = true;
     runAutoCompleteStep();
+  });
+  containerRef.querySelector('#sol-hist-btn')?.addEventListener('click', () => {
+    audio.btn();
+    openGameHistoryModal(document.querySelector('#app-shell') || containerRef, { gameId: 'solitaire' });
   });
   containerRef.querySelector('#sol-cfg-btn')?.addEventListener('click', () => {
     audio.btn();

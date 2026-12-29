@@ -6,6 +6,8 @@ import { roomService, AI_BACKFILL_POOL } from '../../core/roomService.js';
 import { fmt, showToast } from '../../core/ui.js';
 import { rollDice, evalDicePoker, compareDicePoker, aiPickPokerLocks } from './diceRules.js';
 import { DICE_QUICK_CHATS, renderDieHtml, mountDiceStage, renderQuickChatBar, showDiceBubble } from './diceVisual.js';
+import { recordGameRound } from '../../core/gameHistory.js';
+import { openGameHistoryModal } from '../../ui/historyModal.js';
 
 const arr = (v) => (Array.isArray(v) ? v : []);
 const obj = (v) => (v && typeof v === 'object' ? v : {});
@@ -227,9 +229,12 @@ export function mountDicePoker(container, opts = {}) {
 
     if (isShow && settledRound !== gs.roundNum) {
       settledRound = gs.roundNum;
+      const iWon = gs.winnerUid === myUid;
+      let payout = 0;
       if (mode === 'solo') {
-        if (gs.winnerUid === myUid) {
+        if (iWon) {
           const gain = ante * (order.length - 1);
+          payout = ante + gain;
           wallet.credit(gain, true);
           audio.bigWin();
           fx.goldenRain(36);
@@ -239,10 +244,24 @@ export function mountDicePoker(container, opts = {}) {
           audio.lose();
           showToast(`💸 落敗 -$${fmt(ante)}`, 'error');
         }
-      } else if (gs.winnerUid === myUid) {
+      } else if (iWon) {
+        payout = ante * order.length;
         audio.bigWin();
         fx.goldenRain(36);
       }
+      const winInfo = seatInfo(gs.winnerUid);
+      const winEv = evalDicePoker(arr(obj(gs.hands)[gs.winnerUid]));
+      recordGameRound({
+        gameId: 'dice_poker',
+        mode: mode === 'solo' ? '單人' : '多人對戰',
+        bet: ante,
+        payout,
+        net: payout - ante,
+        resultBadge: iWon ? `奪冠・${myEv.label}` : `落敗・${myEv.label}`,
+        detailText: `我的牌型：${myEv.label}｜贏家 ${winInfo.nickname}：${winEv.label}`,
+        visualData: { type: 'dice', values: myHand },
+        isWin: iWon
+      });
     }
 
     topSlot.innerHTML = `
@@ -251,7 +270,10 @@ export function mountDicePoker(container, opts = {}) {
           <div class="dz-hub-title" style="font-size:15px;">⛵ 骰子梭哈（3D 鎖定重搖）</div>
           <div class="dz-hub-sub">剩餘重搖 ${myRem} 次 · ${myEv.label}</div>
         </div>
-        <button type="button" class="dz-icon-btn" id="dp-exit-btn">🚪</button>
+        <div class="dz-top-btns">
+          <button type="button" class="gh-entry-btn" id="dp-hist-btn" aria-label="遊玩紀錄">📜 紀錄</button>
+          <button type="button" class="dz-icon-btn" id="dp-exit-btn">🚪</button>
+        </div>
       </div>
       <div class="dz-seats-row">
         ${order.filter((u) => u !== myUid).map((uid) => {
@@ -292,6 +314,10 @@ export function mountDicePoker(container, opts = {}) {
       </div>
     `;
 
+    topSlot.querySelector('#dp-hist-btn')?.addEventListener('click', () => {
+      audio.btn();
+      openGameHistoryModal(arenaEl, { gameId: 'dice_poker' });
+    });
     topSlot.querySelector('#dp-exit-btn')?.addEventListener('click', () => { audio.btn(); onLeave(); });
     botSlot.querySelector('#dp-leave-btn')?.addEventListener('click', () => { audio.btn(); onLeave(); });
     botSlot.querySelector('#dp-reroll-btn')?.addEventListener('click', dispatchReroll);

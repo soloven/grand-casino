@@ -4,6 +4,8 @@ import { fx } from '../core/fx.js';
 import { pachinkoFX } from '../core/pachinkoFX.js';
 import { lcdStage } from '../core/lcdStage.js';
 import { burstConfig } from '../core/burstConfig.js';
+import { recordGameRound } from '../core/gameHistory.js';
+import { openGameHistoryModal } from '../ui/historyModal.js';
 import {
   AI_BANKROLL_OPTIONS,
   DEFAULT_AI_BANKROLL,
@@ -216,6 +218,7 @@ function render() {
   const canDouble = state.phase === 'player' && state.playerHand.length === 2 && wallet.canAfford(state.bet);
   const stripHtml = renderAiStripBar(state.tableAis, {
     settingsBtnId: 'bj-cfg-btn',
+    historyBtnId: 'bj-hist-btn',
     soloLabel: '單人 21 點',
     showDeltas: state.phase === 'done',
     metaFn: aiMeta
@@ -318,6 +321,10 @@ function render() {
 function bindEvents() {
   if (!containerRef) return;
   containerRef.querySelector('#bj-cfg-btn')?.addEventListener('click', openSettings);
+  containerRef.querySelector('#bj-hist-btn')?.addEventListener('click', () => {
+    audio.btn();
+    openGameHistoryModal(document.querySelector('#app-shell') || containerRef, { gameId: 'blackjack' });
+  });
   containerRef.querySelector('#bj-fresh-btn')?.addEventListener('click', () => {
     audio.btn();
     state.rosterOffset += Math.max(1, state.playerCount - 1);
@@ -455,6 +462,16 @@ function startRound() {
     settleAllAis(dVal);
     state.message = '雙方起手 Blackjack！平手退回押注。';
     audio.cardFlip();
+    recordGameRound({
+      gameId: 'blackjack',
+      mode: '單人',
+      bet: state.bet,
+      payout: state.bet,
+      net: 0,
+      resultBadge: '平手・雙 BJ',
+      detailText: `玩家 21 點 vs 莊家 21 點`,
+      isWin: false
+    });
   } else if (pVal === 21) {
     playOutAiHands();
     state.holeHidden = false;
@@ -474,6 +491,17 @@ function startRound() {
     const payout = state.bet + profit + extraBonus;
     wallet.credit(payout);
     settleAllAis(dVal);
+    recordGameRound({
+      gameId: 'blackjack',
+      mode: '單人',
+      bet: state.bet,
+      payout,
+      net: payout - state.bet,
+      resultBadge: 'Blackjack 21!',
+      detailText: `玩家天生 21 點 vs 莊家 ${dVal} 點${extraBonus > 0 ? `｜爆率紅利 +$${fmt(extraBonus)}` : ''}`,
+      isWin: true,
+      isBigWin: true
+    });
     state.message = `🔥 天生 BLACKJACK！贏得 +${fmt(profit + extraBonus)}${sMult > 1 ? ` (×${sMult.toFixed(1)})` : ''}${extraBonus > 0 ? ` 含紅利+${fmt(extraBonus)}` : ''}！`;
     pachinkoFX.setAura('rainbow', 2600);
     lcdStage.showPopup({
@@ -584,6 +612,16 @@ function runDealerTurn(playerBusted = false) {
       state.winStreak = 0;
       state.message = `💥 你已爆牌（${pVal} 點），莊家 ${dVal} 點結算完畢！`;
       audio.lose();
+      recordGameRound({
+        gameId: 'blackjack',
+        mode: '單人',
+        bet: state.bet,
+        payout: 0,
+        net: -state.bet,
+        resultBadge: `爆牌 (${pVal}點)`,
+        detailText: `玩家 ${pVal} 點爆牌 vs 莊家 ${dVal} 點`,
+        isWin: false
+      });
     } else if (dVal > 21 || pVal > dVal) {
       state.winStreak += 1;
       const sMult = burstConfig.getStreakMultiplier(state.winStreak);
@@ -593,6 +631,17 @@ function runDealerTurn(playerBusted = false) {
       state.message = dVal > 21
         ? `🎉 莊家爆牌（${dVal}）！贏得 +${fmt(profit)}${sMult > 1 ? `（🔥連勝×${sMult.toFixed(1)}）` : ''}！`
         : `🎉 ${pVal} 點勝過莊家 ${dVal} 點！贏得 +${fmt(profit)}${sMult > 1 ? `（🔥連勝×${sMult.toFixed(1)}）` : ''}！`;
+      recordGameRound({
+        gameId: 'blackjack',
+        mode: '單人',
+        bet: state.bet,
+        payout,
+        net: profit,
+        resultBadge: dVal > 21 ? '勝・莊家爆牌' : `勝・${pVal}點贏`,
+        detailText: `玩家 ${pVal} 點 vs 莊家 ${dVal} 點${sMult > 1 ? `｜連勝×${sMult.toFixed(1)}` : ''}`,
+        isWin: true,
+        isBigWin: sMult >= 2.0 || state.bet >= 1500
+      });
       if (sMult >= 2.0) audio.burstAlertSlam();
       if (state.bet >= 1500 || sMult >= 2.0) {
         audio.bigWin();
@@ -604,10 +653,30 @@ function runDealerTurn(playerBusted = false) {
     } else if (pVal === dVal) {
       wallet.credit(state.bet, false);
       state.message = `🤝 同為 ${pVal} 點，平手退還押注 ${fmt(state.bet)}。`;
+      recordGameRound({
+        gameId: 'blackjack',
+        mode: '單人',
+        bet: state.bet,
+        payout: state.bet,
+        net: 0,
+        resultBadge: `平手 (${pVal}點)`,
+        detailText: `玩家 ${pVal} 點 vs 莊家 ${dVal} 點`,
+        isWin: false
+      });
     } else {
       state.winStreak = 0;
       state.message = `莊家 ${dVal} 點勝出，再接再厲！`;
       audio.lose();
+      recordGameRound({
+        gameId: 'blackjack',
+        mode: '單人',
+        bet: state.bet,
+        payout: 0,
+        net: -state.bet,
+        resultBadge: `惜敗 (${pVal}點)`,
+        detailText: `玩家 ${pVal} 點 vs 莊家 ${dVal} 點`,
+        isWin: false
+      });
     }
     settleAllAis(dVal);
     state.bet = state.lastBet;

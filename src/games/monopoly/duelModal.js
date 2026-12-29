@@ -9,6 +9,7 @@ import {
   countProps
 } from '../../core/monopolySync.js';
 import { fmt } from '../../core/ui.js';
+import { recordGameRound } from '../../core/gameHistory.js';
 import { getProfileByIndex } from '../../core/aiRoster.js';
 import { onlineService } from '../../core/onlineService.js';
 import { GODS } from './data.js';
@@ -805,6 +806,7 @@ export function openEncounterDuel({
 
     // 計算籌碼變動（實拿上限：AI 賠光為止）
     let aiDrained = false;
+    let totalMoved = 0;
     const applyCashTransfer = (baseAmount) => {
       if (baseAmount <= 0) return 0;
       const scaled = Math.round(baseAmount * raiseMult * suddenMult * critMult * streakMult * winnerWealthMult * loserWealthMit);
@@ -814,6 +816,7 @@ export function openEncounterDuel({
         if (paid > 0) {
           monopolySync.update((d) => { d.aiCash = Math.max(0, d.aiCash - paid); });
           wallet.credit(paid);
+          totalMoved += paid;
         }
         if (paid < scaled || monopolySync.getState().aiCash <= 0) aiDrained = true;
         return paid;
@@ -821,6 +824,7 @@ export function openEncounterDuel({
       const paid = wallet.forceDebit(scaled);
       if (paid > 0) {
         monopolySync.update((d) => { d.aiCash += paid; });
+        totalMoved += paid;
       }
       return paid;
     };
@@ -837,9 +841,11 @@ export function openEncounterDuel({
         if (winner === 'player') {
           monopolySync.update((d) => { d.aiCash = Math.max(0, d.aiCash - take); });
           wallet.credit(take);
+          totalMoved += take;
         } else {
           const paid = wallet.forceDebit(take);
           monopolySync.update((d) => { d.aiCash += paid; });
+          totalMoved += paid;
         }
       }
       if (loserCash < 150) {
@@ -927,6 +933,17 @@ export function openEncounterDuel({
       d.aiDuelStreak = nextAStreak;
       d.duelShield = 2;
       d.log = `⚔️ 【${tile.name}】對賭：${winner === 'player' ? '你獲勝！' : '小開獲勝！'} ${cashMsg || propMsg || godMsg}`;
+    });
+    recordGameRound({
+      gameId: 'monopoly25d',
+      mode: '單人',
+      bet: totalMoved,
+      payout: winner === 'player' ? totalMoved * 2 : 0,
+      net: winner === 'player' ? totalMoved : -totalMoved,
+      resultBadge: winner === 'player' ? `⚔️ 對賭勝・${tile.name}` : `⚔️ 對賭敗・${tile.name}`,
+      detailText: `${cashMsg || propMsg || godMsg || detail || '相遇對賭結算'}`,
+      isWin: winner === 'player',
+      isBigWin: winner === 'player' && totalMoved >= 1000
     });
 
     if (winner === 'player') {

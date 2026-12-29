@@ -6,6 +6,7 @@ import { stockMarket } from '../core/stockMarket.js';
 import { openStockTerminal } from '../components/stockTerminal.js';
 import { onlineService } from '../core/onlineService.js';
 import { openProfileModal, openLeaderboardModal } from '../components/onlineModals.js';
+import { openGameHistoryModal } from '../ui/historyModal.js';
 import { fmt, showToast } from '../core/ui.js';
 
 function esc(s) {
@@ -303,6 +304,7 @@ export function mount(container, { navigate }) {
           <div class="lobby-section-title">🎯 精選遊戲館（共 17 款）</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button type="button" class="btn-gold lobby-tool-btn" id="lobby-lb-btn">🏆 全服富豪榜</button>
+            <button type="button" class="btn-gold lobby-tool-btn" id="lobby-history-btn">📜 戰績紀錄</button>
             <button type="button" class="btn-dark lobby-tool-btn" id="lobby-preview-fx-btn">🎆 預覽</button>
           </div>
         </div>
@@ -374,6 +376,11 @@ export function mount(container, { navigate }) {
     container.querySelector('#lobby-lb-btn')?.addEventListener('click', () => {
       audio.btn();
       openLeaderboardModal(document.querySelector('#app-shell') || container);
+    });
+
+    container.querySelector('#lobby-history-btn')?.addEventListener('click', () => {
+      audio.btn();
+      openGameHistoryModal(document.querySelector('#app-shell') || container);
     });
 
     container.querySelectorAll('.lobby-font-opt').forEach((btn) => {

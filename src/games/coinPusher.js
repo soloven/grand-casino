@@ -7,6 +7,8 @@ import { immersive } from '../core/immersive.js';
 import { burstConfig } from '../core/burstConfig.js';
 import { openBurstSettingsModal } from '../components/burstSettingsModal.js';
 import { onlineService } from '../core/onlineService.js';
+import { recordGameRound } from '../core/gameHistory.js';
+import { openGameHistoryModal } from '../ui/historyModal.js';
 import {
   monopolySync,
   TILES,
@@ -55,6 +57,22 @@ function loadState() {
 let state = loadState();
 let tournamentCtx = null;
 let savedSingleState = null;
+let cpSession = { spent: 0, returned: 0, coinsDropped: 0, orbsDropped: 0 };
+
+function flushPusherSession(reason = '離開機台') {
+  if (cpSession.spent <= 0 && cpSession.returned <= 0 && cpSession.coinsDropped <= 0) return;
+  recordGameRound({
+    gameId: 'coin_pusher',
+    mode: tournamentCtx ? '錦標賽' : '單人',
+    bet: cpSession.spent,
+    payout: cpSession.returned,
+    net: cpSession.returned - cpSession.spent,
+    resultBadge: `場次結算・${reason}`,
+    detailText: `投幣 ${fmt(cpSession.coinsDropped)} 枚｜彩球/大獎 ${cpSession.orbsDropped} 次｜累計投入 $${fmt(cpSession.spent)}・收回 $${fmt(cpSession.returned)}`,
+    isWin: cpSession.returned > cpSession.spent
+  });
+  cpSession = { spent: 0, returned: 0, coinsDropped: 0, orbsDropped: 0 };
+}
 let timers = null;
 let engine = null;
 let lcdCtrl = null;
@@ -133,6 +151,7 @@ export function mount(container, opts = {}) {
           <span class="cp-hud-credit">🪙 持幣 <b id="cp-credit-val">${fmt(state.credit)}</b></span>
         </div>
         <div class="cp-hud-right">
+          <div role="button" tabindex="0" class="cp-pill-trigger" id="cp-hist-btn" aria-label="遊玩紀錄">📜 紀錄</div>
           <div role="button" tabindex="0" class="cp-pill-trigger" id="cp-mode-toggle" aria-label="切換大富翁與傳統轉盤模式">${state.viewMode === 'mono' ? '🚂 大富翁' : '🎡 轉盤'}</div>
           <div role="button" tabindex="0" class="cp-icon-trigger" id="cp-settings-btn" aria-label="開啟推幣機設定">⚙️</div>
           <div role="button" tabindex="0" class="cp-pill-trigger cp-fs-trigger ${immersive.isActive() ? 'active' : ''}" id="cp-fs-toggle" aria-label="切換沉浸全螢幕">${immersive.isActive() ? '✕ 退出' : '⛶ 全螢幕'}</div>
@@ -806,6 +825,19 @@ export function mount(container, opts = {}) {
       tournamentCtx.addScore(total, `💥 ${onlineService.getState().profile.nickname} 引爆 ${reasonLabel} ×${mult} (+${fmt(total)})！`);
     } else {
       wallet.credit(chipDiv, false);
+      cpSession.returned += chipDiv;
+      cpSession.orbsDropped += 1;
+      recordGameRound({
+        gameId: 'coin_pusher',
+        mode: '單人',
+        bet: 0,
+        payout: chipDiv,
+        net: chipDiv,
+        resultBadge: `🪙 ${reasonLabel} ×${mult}`,
+        detailText: `瀑布狂噴 ${fmt(total)} 枚代幣｜紅利直匯 +$${fmt(chipDiv)}`,
+        isWin: true,
+        isBigWin: true
+      });
       if (total >= 1000) {
         onlineService.publishAnnouncement({
           game: '推幣機',
@@ -912,6 +944,19 @@ export function mount(container, opts = {}) {
 
       if (dblRes.overflow) {
         wallet.credit(dblRes.amount, true);
+        cpSession.returned += dblRes.amount;
+        cpSession.orbsDropped += 1;
+        recordGameRound({
+          gameId: 'coin_pusher',
+          mode: '單人',
+          bet: 0,
+          payout: dblRes.amount,
+          net: dblRes.amount,
+          resultBadge: '👑 JP 爆機補幣!!',
+          detailText: `機台爆機直匯共用錢包 +$${fmt(dblRes.amount)}`,
+          isWin: true,
+          isBigWin: true
+        });
         pachinkoFX.playCutin({ text: '⚠️ 爆機補幣!!', sub: `+${fmt(dblRes.amount)} 直匯錢包`, tier: 'rainbow' });
         fx.goldenRain(40);
         showToast('⚠️ 機台吐到沒幣了！+3,000 籌碼已直匯共用錢包！', 'gold');
@@ -1099,6 +1144,7 @@ export function mount(container, opts = {}) {
       const topUp = bal >= targetChunk ? targetChunk : Math.min(bal, need);
       if (topUp > 0 && wallet.debit(topUp, false)) {
         state.credit += topUp;
+        cpSession.spent += topUp;
         persist();
         audio.chip();
         showToast(`💳 已自動補幣 +${fmt(topUp)} 枚！`, 'gold');
@@ -1116,6 +1162,7 @@ export function mount(container, opts = {}) {
 
     const actualCount = Math.min(state.credit, mode);
     state.credit -= actualCount;
+    cpSession.coinsDropped += actualCount;
     state.jackpotPool += actualCount === 1
       ? (Math.random() < 0.5 ? 1 : 0)
       : Math.max(1, Math.round(actualCount * 0.5));
@@ -1252,6 +1299,12 @@ export function mount(container, opts = {}) {
     });
   });
 
+  container.querySelector('#cp-hist-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    audio.btn();
+    closeAllPopovers();
+    openGameHistoryModal(document.querySelector('#app-shell') || container, { gameId: 'coin_pusher' });
+  });
   // ❓ 說明浮層
   helpBtn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -1282,6 +1335,7 @@ export function mount(container, opts = {}) {
     }
     audio.chip();
     state.credit += amt;
+    cpSession.spent += amt;
     persist();
     closeAllPopovers();
     syncUI();
@@ -1362,6 +1416,8 @@ export function mount(container, opts = {}) {
     syncUI();
     const ok = await showPalmBankModal(rootEl, state.credit, (saved) => {
       wallet.credit(saved, false);
+      cpSession.returned += saved;
+      flushPusherSession('掌紋存幣');
       state.credit = 0;
       persist();
       syncUI();
@@ -1380,6 +1436,7 @@ export function mount(container, opts = {}) {
 }
 
 export function unmount() {
+  flushPusherSession('離開機台');
   activeWfAudio?.stop();
   activeWfAudio = null;
   autoFire = false;

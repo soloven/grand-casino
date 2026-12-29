@@ -4,6 +4,8 @@ import { fx } from '../core/fx.js';
 import { pachinkoFX } from '../core/pachinkoFX.js';
 import { lcdStage } from '../core/lcdStage.js';
 import { createTimers, fmt, showToast } from '../core/ui.js';
+import { recordGameRound } from '../core/gameHistory.js';
+import { openGameHistoryModal } from '../ui/historyModal.js';
 
 import {
   RELIC_MAP,
@@ -119,6 +121,7 @@ function renderHud() {
         <span class="tower-stat-pill">💰 ${fmt(chips)}</span>
       </div>
       <div class="tower-hud-btns">
+        <button type="button" class="gh-entry-btn" id="tw-hist-btn" aria-label="冒險紀錄">📜 紀錄</button>
         <button type="button" class="tower-hud-btn" id="tw-bag-btn" aria-label="檢視遺物與道具">🎒${bagCount}</button>
         ${save.view === 'shop' || save.view === 'rest' || (save.view === 'event' && save.eventResult)
           ? `<button type="button" class="tower-hud-btn" id="tw-map-btn" aria-label="返回地圖">🗺️</button>`
@@ -919,6 +922,17 @@ function checkEnemyDefeated() {
 
   if (save.activeNodeType === 'boss') {
     save.view = 'victory';
+    recordGameRound({
+      gameId: 'adventure_tower',
+      mode: tournamentCtx ? '錦標賽' : '單人',
+      bet: 0,
+      payout: save.totalReward,
+      net: save.totalReward,
+      resultBadge: '👑 賭神之塔通關!',
+      detailText: `第 ${save.loop > 1 ? `R${save.loop} ` : ''}7/7 層通關｜擊敗敵人 ${save.kills} 名｜累計獎金 $${fmt(save.totalReward)}`,
+      isWin: true,
+      isBigWin: true
+    });
     if (tournamentCtx) {
       tourneyScore += 1500;
       tournamentCtx.updateProgress({ floor: 7, score: tourneyScore, bossDefeated: true, feedMsg: '👑 有玩家率先擊敗第 7 層 Boss！' });
@@ -1019,6 +1033,16 @@ function runEnemyTurn() {
 
     if (save.playerHp <= 0) {
       save.view = 'defeat';
+      recordGameRound({
+        gameId: 'adventure_tower',
+        mode: tournamentCtx ? '錦標賽' : '單人',
+        bet: 0,
+        payout: save.totalReward,
+        net: save.totalReward,
+        resultBadge: `💀 戰敗於第 ${currentFloorNumber()} 層`,
+        detailText: `抵達 ${currentFloorNumber()}/7 層｜擊敗 ${save.kills} 名敵人｜帶回籌碼 $${fmt(save.totalReward)}`,
+        isWin: false
+      });
       busy = false;
       audio.lose();
       persist();
@@ -1145,6 +1169,16 @@ function bjHit() {
     arenaView = null;
     if (save.playerHp <= 0) {
       save.view = 'defeat';
+      recordGameRound({
+        gameId: 'adventure_tower',
+        mode: tournamentCtx ? '錦標賽' : '單人',
+        bet: 0,
+        payout: save.totalReward,
+        net: save.totalReward,
+        resultBadge: `💥 爆牌陣亡・第 ${currentFloorNumber()} 層`,
+        detailText: `抵達 ${currentFloorNumber()}/7 層｜擊敗 ${save.kills} 名敵人｜帶回籌碼 $${fmt(save.totalReward)}`,
+        isWin: false
+      });
       busy = false;
       persist();
       render();
@@ -1259,6 +1293,10 @@ function bindEvents() {
   if (!containerRef) return;
 
   // HUD
+  containerRef.querySelector('#tw-hist-btn')?.addEventListener('click', () => {
+    audio.btn();
+    openGameHistoryModal(document.querySelector('#app-shell') || containerRef, { gameId: 'adventure_tower' });
+  });
   containerRef.querySelector('#tw-bag-btn')?.addEventListener('click', () => {
     audio.btn();
     showBagModal = true;
@@ -1288,6 +1326,18 @@ function bindEvents() {
   });
   containerRef.querySelector('#tw-reset-confirm')?.addEventListener('click', () => {
     audio.btn();
+    if (save.kills > 0 || save.totalReward > 0) {
+      recordGameRound({
+        gameId: 'adventure_tower',
+        mode: tournamentCtx ? '錦標賽' : '單人',
+        bet: 0,
+        payout: save.totalReward,
+        net: save.totalReward,
+        resultBadge: `🏳️ 撤退重開・第 ${currentFloorNumber()} 層`,
+        detailText: `主動撤退｜擊敗 ${save.kills} 名敵人｜帶回籌碼 $${fmt(save.totalReward)}`,
+        isWin: false
+      });
+    }
     showResetConfirm = false;
     save = defaultTowerState(1);
     arenaView = null;

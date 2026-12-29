@@ -6,6 +6,8 @@ import { lcdStage } from '../core/lcdStage.js';
 import { immersive } from '../core/immersive.js';
 import { burstConfig } from '../core/burstConfig.js';
 import { onlineService } from '../core/onlineService.js';
+import { recordGameRound } from '../core/gameHistory.js';
+import { openGameHistoryModal } from '../ui/historyModal.js';
 import { createTimers, fmt, showToast } from '../core/ui.js';
 import { createPinballPhysics } from './pinballMary/physics.js';
 
@@ -134,13 +136,32 @@ export function mount(container, opts = {}) {
   let feverUntil = 0;
   let feverMult = 1;
   let feverTickId = 0;
+  let pbmSession = { spent: 0, returned: 0, ballsBought: 0, giftsWon: 0 };
+
+  const flushPinballSession = (reason = '離開機台') => {
+    if (pbmSession.spent <= 0 && pbmSession.returned <= 0 && pbmSession.giftsWon <= 0) return;
+    recordGameRound({
+      gameId: 'pinball_mary',
+      mode: tournamentCtx ? '錦標賽' : '單人',
+      bet: pbmSession.spent,
+      payout: pbmSession.returned,
+      net: pbmSession.returned - pbmSession.spent,
+      resultBadge: `場次結算・${reason}`,
+      detailText: `購珠 ${pbmSession.ballsBought} 顆｜掉落禮品 ${pbmSession.giftsWon} 次｜投入 $${fmt(pbmSession.spent)}・收回 $${fmt(pbmSession.returned)}`,
+      isWin: pbmSession.returned > pbmSession.spent
+    });
+    pbmSession = { spent: 0, returned: 0, ballsBought: 0, giftsWon: 0 };
+  };
 
   container.innerHTML = `
     <div class="pbm-shell" id="pbm-shell">
       <section class="pbm-showcase" aria-label="禮品懸掛櫥窗">
         <div class="pbm-showcase-top">
           <div class="pbm-cabinet-title">🎯 台灣彈珠賓果禮品台</div>
-          <div class="pbm-collection-badge" id="pbm-coll-badge">收藏 0</div>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+            <button type="button" class="gh-entry-btn" id="pbm-hist-btn" aria-label="遊玩紀錄">📜 紀錄</button>
+            <div class="pbm-collection-badge" id="pbm-coll-badge">收藏 0</div>
+          </div>
         </div>
         <div class="pbm-gifts-row">
           ${GIFTS.map((g, i) => `
@@ -460,6 +481,7 @@ export function mount(container, opts = {}) {
       tournamentCtx.addScore(payout, `🎁 ${onlineService.getState().profile.nickname} 掉落 ${gift.num}${gift.name} (+${fmt(payout)})！`);
     } else {
       wallet.credit(payout);
+      pbmSession.returned += payout;
       if (idx === 2 || payout >= 1000) {
         onlineService.publishAnnouncement({
           game: '台灣彈珠台',
@@ -469,6 +491,19 @@ export function mount(container, opts = {}) {
       }
       onlineService.flushWalletSync();
     }
+    pbmSession.giftsWon += 1;
+    recordGameRound({
+      gameId: 'pinball_mary',
+      mode: tournamentCtx ? '錦標賽' : '單人',
+      bet: 0,
+      payout,
+      net: payout,
+      resultBadge: `🎁 禮品掉落 ${gift.num}`,
+      detailText: `獲得 ${gift.num}【${gift.name}】獎金 +$${fmt(payout)}（倍率 ×${state.betMult}）`,
+      visualData: { type: 'icons', items: [gift.icon] },
+      isWin: true,
+      isBigWin: true
+    });
     audio.giftDropFanfare();
     fx.coinBurst(idx === 2 ? 32 : 18);
     if (idx === 2) {
@@ -777,6 +812,10 @@ export function mount(container, opts = {}) {
     setKnobVisual(0);
   });
 
+  container.querySelector('#pbm-hist-btn')?.addEventListener('click', () => {
+    audio.btn();
+    openGameHistoryModal(document.querySelector('#app-shell') || container, { gameId: 'pinball_mary' });
+  });
   // ---------- 操作按鈕事件 ----------
   buyBtn.addEventListener('click', () => {
     const cost = 200 * state.betMult;
@@ -786,6 +825,8 @@ export function mount(container, opts = {}) {
       return;
     }
     state.balls += 20;
+    pbmSession.spent += cost;
+    pbmSession.ballsBought += 20;
     audio.chip();
     setStatus('🪙 已兌換 +20 彈珠！');
     showToast(`已花費 ${fmt(cost)} 籌碼兌換 20 顆彈珠！`, 'gold');
@@ -813,6 +854,8 @@ export function mount(container, opts = {}) {
     }
     const amt = state.score;
     wallet.credit(amt);
+    pbmSession.returned += amt;
+    flushPinballSession('EXIT 退幣');
     state.score = 0;
     state.multLevel = 0;
     state.autoMeter = 0;
@@ -893,6 +936,7 @@ export function mount(container, opts = {}) {
 
   cleanupFn = () => {
     alive = false;
+    flushPinballSession('離開機台');
     spinning = false;
     timers.clearAll();
     if (autoRafId) window.cancelAnimationFrame(autoRafId);

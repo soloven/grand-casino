@@ -1,0 +1,622 @@
+/* =====================================================================
+   全館通用・每把遊玩紀錄與戰績中心 (Senior-Friendly High-Contrast)
+   嚴格使用 --fs-xs / --fs-sm / --fs-md / --fs-lg / --fs-xl 變數
+   ===================================================================== */
+
+.gh-entry-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 10px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(255, 214, 102, 0.72);
+  background: linear-gradient(180deg, rgba(64, 42, 118, 0.96), rgba(34, 20, 68, 0.96));
+  color: #fff2b8;
+  font-size: max(15px, calc(var(--fs-xs, 15px) * 0.95));
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.gh-entry-btn:active {
+  transform: scale(0.95);
+}
+
+.gh-strip-btn {
+  border-color: rgba(255, 214, 102, 0.72) !important;
+  color: #fff2b8 !important;
+  background: linear-gradient(180deg, rgba(64, 42, 118, 0.96), rgba(34, 20, 68, 0.96)) !important;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.gh-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9800;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+  background: rgba(8, 5, 20, 0.82);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.gh-panel {
+  width: 100%;
+  max-width: 780px;
+  height: min(92dvh, 900px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 22px 22px 0 0;
+  border: 2px solid rgba(255, 210, 96, 0.6);
+  background: linear-gradient(180deg, #1b123b 0%, #100a24 100%);
+  color: #ffffff;
+  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.65);
+}
+
+.gh-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid rgba(255, 214, 102, 0.25);
+  background: rgba(31, 20, 68, 0.92);
+  flex-shrink: 0;
+}
+
+.gh-title-wrap {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gh-title {
+  margin: 0;
+  font-size: var(--fs-lg, 20px);
+  font-weight: 900;
+  color: #ffe48a;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gh-cap-hint {
+  font-size: max(14px, calc(var(--fs-xs, 14px) * 0.9));
+  color: #dcd4ff;
+  font-weight: 600;
+}
+
+.gh-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.gh-switch-btn,
+.gh-close-btn {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-size: var(--fs-sm, 16px);
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.gh-switch-btn {
+  border-color: rgba(255, 214, 102, 0.7);
+  color: #ffe48a;
+}
+
+.gh-cat-strip {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  flex-shrink: 0;
+}
+
+.gh-cat-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.gh-cat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f3efff;
+  font-size: var(--fs-sm, 16px);
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.gh-cat-pill.active {
+  border-color: #ffd564;
+  background: linear-gradient(180deg, #ffd564, #d99116);
+  color: #1f1202;
+}
+
+.gh-stats-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 12px;
+  flex-shrink: 0;
+}
+
+.gh-stat-box {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1.5px solid rgba(255, 214, 102, 0.28);
+  border-radius: 14px;
+  padding: 8px 6px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gh-stat-lbl {
+  font-size: max(14px, var(--fs-xs, 15px));
+  font-weight: 700;
+  color: #e6ddff;
+}
+
+.gh-stat-val {
+  font-size: var(--fs-lg, 20px);
+  font-weight: 900;
+  color: #ffffff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gh-stat-val.gold {
+  color: #ffe07d;
+}
+
+.gh-stat-val.pos {
+  color: #5ef2a8;
+}
+
+.gh-stat-val.neg {
+  color: #ff7a8a;
+}
+
+.gh-filter-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0 12px 10px;
+  flex-shrink: 0;
+}
+
+.gh-filter-btn {
+  min-height: 44px;
+  padding: 4px 8px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f3efff;
+  font-size: var(--fs-sm, 16px);
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.gh-filter-btn.active {
+  border-color: #7ee8ff;
+  background: linear-gradient(180deg, #275a8a, #17345a);
+  color: #ffffff;
+}
+
+.gh-list-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  padding: 4px 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gh-card {
+  border-radius: 16px;
+  padding: 12px;
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.07);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gh-card.win {
+  border-color: rgba(94, 242, 168, 0.55);
+  background: linear-gradient(180deg, rgba(16, 68, 48, 0.52), rgba(14, 42, 34, 0.45));
+}
+
+.gh-card.bigwin {
+  border-color: rgba(255, 214, 92, 0.9);
+  background: linear-gradient(180deg, rgba(96, 62, 14, 0.65), rgba(44, 24, 16, 0.65));
+  box-shadow: 0 0 14px rgba(255, 200, 66, 0.22);
+}
+
+.gh-card.lose {
+  border-color: rgba(255, 118, 134, 0.42);
+  background: linear-gradient(180deg, rgba(72, 22, 36, 0.42), rgba(36, 14, 26, 0.42));
+}
+
+.gh-card-r1 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: max(15px, var(--fs-xs, 15px));
+  font-weight: 700;
+  color: #e4dbff;
+}
+
+.gh-seq {
+  color: #ffe285;
+  font-weight: 900;
+}
+
+.gh-mode-pill,
+.gh-game-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-size: max(14px, calc(var(--fs-xs, 14px) * 0.92));
+  font-weight: 800;
+}
+
+.gh-game-pill {
+  background: rgba(255, 214, 102, 0.22);
+  color: #ffe89e;
+}
+
+.gh-card-r2 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gh-result-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 10px;
+  font-size: var(--fs-md, 18px);
+  font-weight: 900;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.gh-result-badge.gold {
+  background: linear-gradient(180deg, #ffda6b, #d68d0d);
+  color: #1e1200;
+}
+
+.gh-result-badge.win {
+  background: linear-gradient(180deg, #27b376, #147a4d);
+  color: #ffffff;
+}
+
+.gh-result-badge.lose {
+  background: linear-gradient(180deg, #c93b52, #8c1f33);
+  color: #ffffff;
+}
+
+.gh-vis-row {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.gh-die-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #fffdf8, #e6dcc8);
+  color: #1b1b22;
+  font-size: 18px;
+  font-weight: 900;
+  border: 1.5px solid #9d8e70;
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.35);
+}
+
+.gh-die-pill.red {
+  color: #c81e2d;
+}
+
+.gh-icon-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 19px;
+}
+
+.gh-tag-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: rgba(126, 232, 255, 0.18);
+  border: 1px solid rgba(126, 232, 255, 0.45);
+  color: #ccf6ff;
+  font-size: max(14px, calc(var(--fs-xs, 14px) * 0.92));
+  font-weight: 800;
+}
+
+.gh-card-r3 {
+  font-size: max(16px, var(--fs-sm, 17px));
+  font-weight: 700;
+  color: #f6f3ff;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.gh-card-r4 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-top: 4px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.18);
+  font-size: max(16px, var(--fs-sm, 16px));
+  font-weight: 800;
+  color: #f1ecff;
+}
+
+.gh-arrow {
+  color: #bcaee8;
+}
+
+.gh-net-val {
+  font-size: var(--fs-md, 19px);
+  font-weight: 900;
+}
+
+.gh-net-val.pos {
+  color: #5ef2a8;
+}
+
+.gh-net-val.neg {
+  color: #ff7a8a;
+}
+
+.gh-net-val.flat {
+  color: #ffe28a;
+}
+
+.gh-empty {
+  margin: auto 0;
+  padding: 40px 16px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.gh-empty-ico {
+  font-size: 48px;
+}
+
+.gh-empty-txt {
+  font-size: var(--fs-md, 18px);
+  font-weight: 800;
+  color: #e4dbff;
+}
+
+.gh-footer {
+  padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid rgba(255, 214, 102, 0.25);
+  background: rgba(20, 12, 46, 0.96);
+  flex-shrink: 0;
+}
+
+.gh-clear-btn,
+.gh-danger-btn,
+.gh-cancel-btn {
+  min-height: 46px;
+  padding: 0 16px;
+  border-radius: 12px;
+  font-size: var(--fs-sm, 16px);
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.gh-clear-btn {
+  width: 100%;
+  border: 1.5px solid rgba(255, 130, 146, 0.55);
+  background: rgba(120, 26, 46, 0.55);
+  color: #ffd5dc;
+}
+
+.gh-clear-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.gh-confirm-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.gh-confirm-txt {
+  font-size: var(--fs-sm, 16px);
+  font-weight: 800;
+  color: #ffd27a;
+}
+
+.gh-danger-btn {
+  border: 1.5px solid #ff7a8a;
+  background: #b91c34;
+  color: #ffffff;
+}
+
+.gh-cancel-btn {
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+/* Sic Bo live road strip */
+.dz-road-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  margin: 4px 0;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.38);
+  border: 1px solid rgba(255, 214, 102, 0.25);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.dz-road-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.dz-road-lbl {
+  font-size: max(13px, calc(var(--fs-xs, 14px) * 0.9));
+  font-weight: 800;
+  color: #ffe28a;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.dz-road-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+
+.dz-road-pill.big {
+  background: #c81e2d;
+  color: #ffffff;
+}
+
+.dz-road-pill.small {
+  background: #1d4ed8;
+  color: #ffffff;
+}
+
+.dz-road-pill.triple {
+  background: #f59e0b;
+  color: #1c1000;
+}
+
+.dz-top-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.m25-hist-btn {
+  padding: 0 8px;
+  font-size: max(13px, calc(var(--fs-xs, 14px) * 0.9));
+  border-radius: 999px;
+}
+
+@media (max-width: 560px) {
+  .cp-hud-bar {
+    height: auto !important;
+    min-height: 36px;
+    flex-wrap: wrap;
+    border-radius: 14px !important;
+    padding: 5px 8px !important;
+    gap: 4px 6px !important;
+  }
+  .cp-hud-left {
+    width: 100%;
+    justify-content: space-between;
+    overflow: visible !important;
+  }
+  .cp-hud-right {
+    width: 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .m25-status-row {
+    flex-wrap: wrap;
+  }
+}
+
+@media (min-width: 600px) {
+  .gh-overlay {
+    align-items: center;
+    padding: 20px;
+  }
+  .gh-panel {
+    height: min(88dvh, 880px);
+    border-radius: 24px;
+  }
+  .gh-card-r3,
+  .gh-card-r4 {
+    font-size: max(19px, var(--fs-md, 19px));
+  }
+  .gh-result-badge {
+    font-size: max(20px, var(--fs-lg, 21px));
+  }
+  .gh-stat-val {
+    font-size: max(24px, var(--fs-xl, 26px));
+  }
+}

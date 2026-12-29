@@ -6,6 +6,8 @@ import { roomService, AI_BACKFILL_POOL } from '../../core/roomService.js';
 import { fmt, showToast } from '../../core/ui.js';
 import { rollDice, evalSibala, compareSibala } from './diceRules.js';
 import { DICE_QUICK_CHATS, mountDiceStage, renderQuickChatBar, showDiceBubble } from './diceVisual.js';
+import { recordGameRound } from '../../core/gameHistory.js';
+import { openGameHistoryModal } from '../../ui/historyModal.js';
 
 const arr = (v) => (Array.isArray(v) ? v : []);
 const obj = (v) => (v && typeof v === 'object' ? v : {});
@@ -240,9 +242,13 @@ export function mountSibala(container, opts = {}) {
       settledRound = gs.roundNum;
       const winEv = obj(gs.results)[winnerUid]?.eval;
       const mult = winEv?.leopard ? 2 : 1;
+      const iWon = winnerUid === myUid;
+      let payout = 0;
+      const stake = ante * mult;
       if (mode === 'solo') {
-        if (winnerUid === myUid) {
-          const gain = ante * (order.length - 1) * mult;
+        if (iWon) {
+          const gain = stake * (order.length - 1);
+          payout = stake + gain;
           wallet.credit(gain, true);
           audio.bigWin();
           fx.goldenRain(36);
@@ -255,14 +261,30 @@ export function mountSibala(container, opts = {}) {
             });
           }
         } else {
-          wallet.forceDebit(ante * mult);
+          wallet.forceDebit(stake);
           audio.lose();
-          showToast(`💸 落敗 -$${fmt(ante * mult)}`, 'error');
+          showToast(`💸 落敗 -$${fmt(stake)}`, 'error');
         }
-      } else if (winnerUid === myUid) {
+      } else if (iWon) {
+        payout = stake * order.length;
         audio.bigWin();
         fx.goldenRain(36);
       }
+      const myRes = obj(gs.results)[myUid];
+      const myDice = arr(myRes?.dice);
+      const winInfo = seatInfo(winnerUid);
+      recordGameRound({
+        gameId: 'sibala',
+        mode: mode === 'solo' ? '單人' : '多人對戰',
+        bet: stake,
+        payout,
+        net: payout - stake,
+        resultBadge: iWon ? `勝・${myRes?.eval?.label || '贏'}` : `敗・${myRes?.eval?.label || '輸'}`,
+        detailText: `我的骰點：${myRes?.eval?.label || '—'}｜贏家 ${winInfo.nickname}：${winEv?.label || '—'}${mult > 1 ? '（豹子×2）' : ''}`,
+        visualData: myDice.length ? { type: 'dice', values: myDice } : null,
+        isWin: iWon,
+        isBigWin: iWon && Boolean(winEv?.leopard)
+      });
     }
 
     topSlot.innerHTML = `
@@ -271,7 +293,10 @@ export function mountSibala(container, opts = {}) {
           <div class="dz-hub-title" style="font-size:15px;">🥣 台灣十八啦（3D 公雞碗）</div>
           <div class="dz-hub-sub">${gs.isTieBreak ? '⚔️ 平手加賽' : `第 ${gs.roundNum} 局`} · 豹子通殺 ×2</div>
         </div>
-        <button type="button" class="dz-icon-btn" id="sb-exit-btn">🚪</button>
+        <div class="dz-top-btns">
+          <button type="button" class="gh-entry-btn" id="sb-hist-btn" aria-label="遊玩紀錄">📜 紀錄</button>
+          <button type="button" class="dz-icon-btn" id="sb-exit-btn">🚪</button>
+        </div>
       </div>
       <div class="dz-seats-row">
         ${order.map((uid) => {
@@ -314,6 +339,10 @@ export function mountSibala(container, opts = {}) {
       </div>
     `;
 
+    topSlot.querySelector('#sb-hist-btn')?.addEventListener('click', () => {
+      audio.btn();
+      openGameHistoryModal(arenaEl, { gameId: 'sibala' });
+    });
     topSlot.querySelector('#sb-exit-btn')?.addEventListener('click', () => { audio.btn(); onLeave(); });
     botSlot.querySelector('#sb-leave-btn')?.addEventListener('click', () => { audio.btn(); onLeave(); });
     botSlot.querySelector('#sb-throw-btn')?.addEventListener('click', () => dispatchThrow(null));

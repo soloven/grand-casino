@@ -2,6 +2,8 @@ import { audio } from '../../core/audio.js';
 import { STOCK_DEFS } from '../../core/stockMarket.js';
 import { roomService } from '../../core/roomService.js';
 import { fmt } from '../../core/ui.js';
+import { recordGameRound } from '../../core/gameHistory.js';
+import { openGameHistoryModal } from '../../ui/historyModal.js';
 
 const MAX_DAYS = 10;
 const TICK_SEC = 8;
@@ -106,6 +108,20 @@ export function mountStockPvp(container, { room: initRoom, myUid, onFinish, onLe
           score: eq,
           extra: `總資產 $${fmt(eq)}`
         };
+      });
+      const sorted = [...rankings].sort((a, b) => b.score - a.score);
+      const myR = sorted.find((r) => r.uid === myUid);
+      const iWon = sorted[0]?.uid === myUid;
+      const ante = Number(curRoom.ante || curRoom.bet || 0);
+      recordGameRound({
+        gameId: 'stock_market',
+        mode: '多人對戰',
+        bet: ante,
+        payout: iWon ? ante * seats.length : 0,
+        net: iWon ? ante * (seats.length - 1) : -ante,
+        resultBadge: iWon ? '🏆 股市爭霸冠軍!' : `股市第 ${sorted.findIndex((r) => r.uid === myUid) + 1} 名`,
+        detailText: `房間 ${curRoom.code || ''}｜${myR?.extra || ''}｜冠軍 ${sorted[0]?.nickname || ''}`,
+        isWin: iWon
       });
       onFinish(rankings);
       return;
@@ -241,6 +257,7 @@ export function mountStockPvp(container, { room: initRoom, myUid, onFinish, onLe
       <div class="pvp-bj-top">
         <span class="pvp-bj-title">📈 股市爭霸 P${gs.day}/${gs.maxDays}</span>
         <div style="display:flex;align-items:center;gap:4px;">
+          <button type="button" class="gh-entry-btn" id="pvp-stk-hist-btn" aria-label="交易紀錄">📜 紀錄</button>
           <span class="pvp-turn-pill">下盤 ${remSec}s</span>
           <button type="button" class="pvp-th-exit" id="pvp-stk-exit" aria-label="退出對戰">✕</button>
         </div>
@@ -289,6 +306,10 @@ export function mountStockPvp(container, { room: initRoom, myUid, onFinish, onLe
       </div>
     `;
 
+    root.querySelector('#pvp-stk-hist-btn')?.addEventListener('click', () => {
+      audio.btn();
+      openGameHistoryModal(document.querySelector('#app-shell') || root, { gameId: 'stock_market' });
+    });
     root.querySelector('#pvp-stk-exit')?.addEventListener('click', () => onLeave?.());
     root.querySelectorAll('.pvp-stk-card').forEach((b) => {
       b.addEventListener('click', () => { audio.btn(); selCode = b.dataset.code; render(); });

@@ -3,6 +3,8 @@ import { audio } from '../core/audio.js';
 import { fx } from '../core/fx.js';
 import { lcdStage } from '../core/lcdStage.js';
 import { openUnifiedSetupModal } from '../components/tableSetupModal.js';
+import { recordGameRound } from '../core/gameHistory.js';
+import { openGameHistoryModal } from '../ui/historyModal.js';
 import {
   AI_BANKROLL_OPTIONS,
   DEFAULT_AI_BANKROLL,
@@ -260,6 +262,19 @@ function startShowdown(asSpecial = false) {
 
     sum.actualPlayerDelta = sum.pairs.reduce((s, p) => s + p.actualDelta, 0);
     state.playerLastDelta = sum.actualPlayerDelta;
+    const myDelta = sum.actualPlayerDelta;
+    const totWater = sum.pairs.reduce((s, p) => s + (p.score?.net || 0), 0);
+    recordGameRound({
+      gameId: 'chinesepoker',
+      mode: '單人',
+      bet: myDelta < 0 ? Math.abs(myDelta) : state.ante,
+      payout: myDelta > 0 ? state.ante + myDelta : 0,
+      net: myDelta,
+      resultBadge: myDelta > 0 ? (mult > 1 ? `🔥 全壘打/打槍 +${totWater}水` : `勝・+${totWater}水`) : (myDelta < 0 ? `敗・${totWater}水` : '平手 0水'),
+      detailText: `比水結算：${totWater >= 0 ? '+' : ''}${totWater} 水（底注 $${fmt(state.ante)}）`,
+      isWin: myDelta > 0,
+      isBigWin: myDelta >= state.ante * 4
+    });
 
     // 破產判定
     let anyNewBankrupt = false;
@@ -352,7 +367,10 @@ function renderSeats(showDeltas = false) {
         `;
       }).join('')}
       </div>
-      <button type="button" class="ai-strip-cfg-btn" id="cp-cfg-btn" aria-label="換桌設定">⚙️</button>
+      <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+        <button type="button" class="gh-entry-btn" id="cp-hist-btn" aria-label="遊玩紀錄">📜 紀錄</button>
+        <button type="button" class="ai-strip-cfg-btn" id="cp-cfg-btn" aria-label="換桌設定">⚙️</button>
+      </div>
     </div>
   `;
 }
@@ -542,6 +560,10 @@ function render() {
     </div>
   `;
 
+  containerRef.querySelector('#cp-hist-btn')?.addEventListener('click', () => {
+    audio.btn();
+    openGameHistoryModal(document.querySelector('#app-shell') || containerRef, { gameId: 'chinesepoker' });
+  });
   containerRef.querySelector('#cp-cfg-btn')?.addEventListener('click', () => {
     audio.btn();
     openUnifiedSetupModal(containerRef, {

@@ -3,6 +3,8 @@ import { audio } from '../../core/audio.js';
 import { fx } from '../../core/fx.js';
 import { roomService } from '../../core/roomService.js';
 import { fmt, showToast } from '../../core/ui.js';
+import { recordGameRound } from '../../core/gameHistory.js';
+import { openGameHistoryModal } from '../../ui/historyModal.js';
 import {
   createFullDeck32,
   pieceChar,
@@ -198,6 +200,18 @@ export function mountXiangqiMahjong(container, opts = {}) {
       ? `🎉 ${winSeat?.nickname || '玩家'} 胡牌！【${huInfo?.name || '平胡'}】${huInfo?.tai || 1} 台！`
       : '牌牆已空，流局和棋！';
     gs = { ...gs, phase: 'ended', winnerUid: winUid, huInfo, log: reason };
+    const iWon = winUid === myUid;
+    const prize = winUid ? Math.round(ante * (1 + (huInfo?.tai || 1) * 0.5)) : ante;
+    recordGameRound({
+      gameId: 'xiangqi_mahjong',
+      mode: mode === 'solo' ? '單人' : '多人對戰',
+      bet: ante,
+      payout: !winUid ? ante : (iWon ? prize : 0),
+      net: !winUid ? 0 : (iWon ? prize - ante : -ante),
+      resultBadge: !winUid ? '流局' : (iWon ? `胡牌・${huInfo?.name || '平胡'}` : `${winSeat?.nickname || '對手'}胡牌`),
+      detailText: reason,
+      isWin: iWon
+    });
     if (mode === 'solo') {
       if (winUid === 'solo_me') {
         const prize = Math.round(ante * (1 + (huInfo?.tai || 1) * 0.5));
@@ -402,7 +416,7 @@ export function mountXiangqiMahjong(container, opts = {}) {
       <div class="xq-top-bar">
         <button type="button" class="xq-btn-sm" id="xq-mj-back">🔙 返回</button>
         <div class="xq-turn-banner">🀄 象棋麻將 · 剩 ${gs.deck?.length || 0} 顆</div>
-        <span class="xq-timer-pill">${gs.phase === 'ended' ? '結束' : mode === 'pvp' ? `⏱ ${remSec}s` : SEAT_WINDS[gs.turnIdx]}</span>
+        <button type="button" class="gh-entry-btn" id="xq-mj-hist-btn" aria-label="遊玩紀錄">📜 紀錄</button>
       </div>
       <div class="xq-mj-seats">
         ${seats.map((s, idx) => `
@@ -444,6 +458,10 @@ export function mountXiangqiMahjong(container, opts = {}) {
       </div>
     `;
 
+    root.querySelector('#xq-mj-hist-btn')?.addEventListener('click', () => {
+      audio.btn();
+      openGameHistoryModal(document.querySelector('#app-shell') || root, { gameId: 'xiangqi_mahjong' });
+    });
     root.querySelector('#xq-mj-back')?.addEventListener('click', () => { audio.btn(); onBack?.(); });
     root.querySelectorAll('.xq-mj-pick').forEach((b) => {
       b.addEventListener('click', () => {

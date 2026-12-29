@@ -7,6 +7,8 @@ import { burstConfig } from '../../core/burstConfig.js';
 import { onlineService } from '../../core/onlineService.js';
 import { roomService, AI_BACKFILL_POOL } from '../../core/roomService.js';
 import { fmt, showToast } from '../../core/ui.js';
+import { recordGameRound } from '../../core/gameHistory.js';
+import { openGameHistoryModal } from '../../ui/historyModal.js';
 import {
   WIND_ORDER,
   WIND_CN,
@@ -1114,10 +1116,45 @@ export function mountTaiwanMahjong(container, opts = {}) {
     if (gs.phase === 'ended' && gs.settlement && appliedSettlementRound !== gs.settlement.roundNum) {
       appliedSettlementRound = gs.settlement.roundNum;
       const res = applySettleToLocalWallet(gs.settlement, myUid, curRoom?.code || 'solo', mode === 'solo');
-      if (!res.already && gs.settlement.winners?.length) {
-        const iWon = gs.settlement.winners.some((w) => w.uid === myUid);
-        const maxTai = Math.max(...gs.settlement.winners.map((w) => w.totalTai || 0));
-        triggerCelebration(iWon, maxTai, res.delta);
+      if (!res.already) {
+        const sObj = gs.settlement;
+        const winners = arr(sObj.winners);
+        const myWin = winners.find((w) => w.uid === myUid);
+        const net = Math.round(Number(res.delta) || 0);
+        const windLabel = `${WIND_CN[gs.roundWind || 'E']}風${gs.roundNum}局`;
+        const baseAmt = Math.round(Number(gs.stake?.base || stake.base || 100));
+        const maxTai = winners.length ? Math.max(...winners.map((w) => w.totalTai || 0)) : 0;
+        let badge = '流局';
+        let patterns = [];
+        let detail = `${windLabel}・${sObj.headline || '本局結束'}`;
+        if (winners.length > 0) {
+          const wNames = winners.map((w) => nameAt(w.seat)).join('、');
+          const patList = arr(myWin ? myWin.patterns : winners[0]?.patterns);
+          patterns = patList.map((p) => (typeof p === 'string' ? p : `${p.name}${p.tai ? `(${p.tai}台)` : ''}`)).slice(0, 4);
+          if (myWin) {
+            badge = `${sObj.isZimo ? '自摸胡牌' : '榮胡'}・${myWin.totalTai || 0}台`;
+          } else if (net < 0 && !sObj.isZimo) {
+            badge = `放槍・${maxTai}台`;
+          } else {
+            badge = `他家胡牌・${wNames}`;
+          }
+          detail = `${windLabel}｜贏家：${wNames}${patterns.length ? `｜${patterns.join('、')}` : ''}`;
+          triggerCelebration(Boolean(myWin), maxTai, res.delta);
+        }
+        const betVal = net < 0 ? Math.abs(net) : baseAmt;
+        const payVal = net > 0 ? baseAmt + net : (net === 0 ? baseAmt : 0);
+        recordGameRound({
+          gameId: 'taiwan_mahjong',
+          mode: mode === 'solo' ? '單人' : '多人對戰',
+          bet: betVal,
+          payout: payVal,
+          net,
+          resultBadge: badge,
+          detailText: detail,
+          visualData: { type: 'tags', items: [windLabel, ...patterns.slice(0, 3)] },
+          isWin: Boolean(myWin) || net > 0,
+          isBigWin: Boolean(myWin) && maxTai >= 4
+        });
       }
     }
 
@@ -1234,6 +1271,7 @@ export function mountTaiwanMahjong(container, opts = {}) {
             ${mode === 'solo' && winStreak >= 2 ? `<span class="twm-streak-pill">🔥${winStreak}連×${streakMult.toFixed(1)}</span>` : ''}
           </div>
           <div class="twm-top-right">
+            <button type="button" class="gh-entry-btn" id="twm-history-btn" aria-label="遊玩紀錄">📜 紀錄</button>
             <button type="button" class="twm-face-btn ${cornerIdxOn ? 'on' : ''}" id="twm-face-toggle" aria-label="切換經典牌面與數字角標" title="切換經典牌面 / 附小字角標">${cornerIdxOn ? '🔢角標' : '🀄經典'}</button>
             ${myWaits.length > 0 ? `<button type="button" class="twm-tenpai-btn" id="twm-tenpai-btn">👀 聽牌(${myWaits.length})</button>` : ''}
             <button type="button" class="twm-exit-btn" id="twm-exit-btn" aria-label="離開牌桌">🚪</button>
@@ -1394,6 +1432,10 @@ export function mountTaiwanMahjong(container, opts = {}) {
       audio.btn();
       tenpaiOpen = !tenpaiOpen;
       render();
+    });
+    container.querySelector('#twm-history-btn')?.addEventListener('click', () => {
+      audio.btn();
+      openGameHistoryModal(container.querySelector('#twm-table') || container, { gameId: 'taiwan_mahjong' });
     });
     container.querySelector('#twm-tp-close')?.addEventListener('click', () => {
       audio.btn();

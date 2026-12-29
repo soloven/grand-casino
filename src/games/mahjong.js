@@ -4,6 +4,8 @@ import { fx } from '../core/fx.js';
 import { pachinkoFX } from '../core/pachinkoFX.js';
 import { lcdStage } from '../core/lcdStage.js';
 import { burstConfig } from '../core/burstConfig.js';
+import { recordGameRound } from '../core/gameHistory.js';
+import { openGameHistoryModal } from '../ui/historyModal.js';
 import {
   AI_BANKROLL_OPTIONS,
   DEFAULT_AI_BANKROLL,
@@ -648,6 +650,22 @@ function finishRound(winnerSeat, scored, headline, { isZimo = false, discarderSe
     audio.lose();
   }
 
+  const net = Math.round(Number(state.playerLastDelta) || 0);
+  const patNames = (scored?.items || []).map((it) => `${it.name}${it.tai}台`).slice(0, 3);
+  const base = state.betPerTai;
+  recordGameRound({
+    gameId: 'mahjong_quick',
+    mode: '單人',
+    bet: net < 0 ? Math.abs(net) : base,
+    payout: net > 0 ? base + net : (net === 0 ? base : 0),
+    net,
+    resultBadge: winnerSeat === 0 ? `${isZimo ? '自摸' : '胡牌'}・${scored.totalTai}台` : `${whoLabel(winnerSeat)}胡牌・${scored.totalTai}台`,
+    detailText: `${headline}${patNames.length ? `｜${patNames.join('、')}` : ''}${feverBonus > 0 ? `｜爆率紅利 +$${fmt(feverBonus)}` : ''}`,
+    visualData: patNames.length ? { type: 'tags', items: patNames } : null,
+    isWin: winnerSeat === 0,
+    isBigWin: winnerSeat === 0 && (scored.totalTai >= 4 || allBankrupt)
+  });
+
   state.statusMsg = headline;
   state.resultModal = {
     winnerSeat,
@@ -868,6 +886,7 @@ function render() {
   const actionsHtml = buildFloatingActions();
   const stripHtml = renderAiStripBar(state.tableAis, {
     settingsBtnId: 'mj-cfg-btn',
+    historyBtnId: 'mj-history-btn',
     showDeltas: state.phase === 'ended',
     metaFn: (ai, idx) => {
       if (ai.bankrupt) return '已淘汰';
@@ -999,6 +1018,10 @@ function render() {
 function bindEvents() {
   if (!containerRef) return;
   containerRef.querySelector('#mj-cfg-btn')?.addEventListener('click', openSettings);
+  containerRef.querySelector('#mj-history-btn')?.addEventListener('click', () => {
+    audio.btn();
+    openGameHistoryModal(document.querySelector('#app-shell') || containerRef, { gameId: 'mahjong_quick' });
+  });
   containerRef.querySelector('#mj-start-btn')?.addEventListener('click', startHand);
   containerRef.querySelector('#mj-next-ai-btn')?.addEventListener('click', () => {
     state.rosterOffset += Math.max(1, state.playerCount - 1);

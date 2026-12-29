@@ -6,6 +6,8 @@ import { roomService, AI_BACKFILL_POOL } from '../../core/roomService.js';
 import { fmt, showToast } from '../../core/ui.js';
 import { rollDice, evalHighLow, compareHighLow } from './diceRules.js';
 import { DICE_QUICK_CHATS, renderDieHtml, mountDiceStage, renderQuickChatBar, showDiceBubble } from './diceVisual.js';
+import { recordGameRound } from '../../core/gameHistory.js';
+import { openGameHistoryModal } from '../../ui/historyModal.js';
 
 const arr = (v) => (Array.isArray(v) ? v : []);
 const obj = (v) => (v && typeof v === 'object' ? v : {});
@@ -172,9 +174,12 @@ export function mountDiceHighLow(container, opts = {}) {
     if (isRev && settledRound !== gs.roundNum) {
       settledRound = gs.roundNum;
       const stake = ante * (gs.mult || 1);
+      const iWon = gs.winnerUid === myUid;
+      let payout = 0;
       if (mode === 'solo') {
-        if (gs.winnerUid === myUid) {
+        if (iWon) {
           const gain = stake * (order.length - 1);
+          payout = stake + gain;
           wallet.credit(gain, true);
           audio.bigWin();
           fx.goldenRain(30);
@@ -184,10 +189,25 @@ export function mountDiceHighLow(container, opts = {}) {
           audio.lose();
           showToast(`💸 落敗 -$${fmt(stake)}`, 'error');
         }
-      } else if (gs.winnerUid === myUid) {
+      } else if (iWon) {
+        payout = stake * order.length;
         audio.bigWin();
         fx.goldenRain(30);
       }
+      const myEv = evalHighLow(myDice);
+      const winInfo = seatInfo(gs.winnerUid);
+      const winEv = evalHighLow(arr(obj(gs.hands)[gs.winnerUid]));
+      recordGameRound({
+        gameId: 'dice_highlow',
+        mode: mode === 'solo' ? '單人' : '多人對戰',
+        bet: stake,
+        payout,
+        net: payout - stake,
+        resultBadge: iWon ? `勝・${myEv.label}` : `敗・${winInfo.nickname}勝`,
+        detailText: `我的骰面：${myEv.label} (${myDice.join('-')})｜贏家 ${winInfo.nickname}：${winEv.label}`,
+        visualData: { type: 'dice', values: myDice },
+        isWin: iWon
+      });
     }
 
     topSlot.innerHTML = `
@@ -196,7 +216,10 @@ export function mountDiceHighLow(container, opts = {}) {
           <div class="dz-hub-title" style="font-size:15px;">🎲 骰子比大小（3D 絨布桌）</div>
           <div class="dz-hub-sub">豹子 &gt; 順子 &gt; 對子 &gt; 點數 · 倍率 ×${gs.mult || 1}</div>
         </div>
-        <button type="button" class="dz-icon-btn" id="hl-exit-btn">🚪</button>
+        <div class="dz-top-btns">
+          <button type="button" class="gh-entry-btn" id="hl-hist-btn" aria-label="遊玩紀錄">📜 紀錄</button>
+          <button type="button" class="dz-icon-btn" id="hl-exit-btn">🚪</button>
+        </div>
       </div>
       <div class="dz-seats-row">
         ${order.filter((u) => u !== myUid).map((uid) => {
@@ -237,6 +260,10 @@ export function mountDiceHighLow(container, opts = {}) {
       </div>
     `;
 
+    topSlot.querySelector('#hl-hist-btn')?.addEventListener('click', () => {
+      audio.btn();
+      openGameHistoryModal(arenaEl, { gameId: 'dice_highlow' });
+    });
     topSlot.querySelector('#hl-exit-btn')?.addEventListener('click', () => { audio.btn(); onLeave(); });
     botSlot.querySelector('#hl-leave-btn')?.addEventListener('click', () => { audio.btn(); onLeave(); });
     botSlot.querySelector('#hl-raise-btn')?.addEventListener('click', () => dispatch(true));

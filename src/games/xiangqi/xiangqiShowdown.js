@@ -3,6 +3,8 @@ import { audio } from '../../core/audio.js';
 import { fx } from '../../core/fx.js';
 import { roomService } from '../../core/roomService.js';
 import { fmt, showToast } from '../../core/ui.js';
+import { recordGameRound } from '../../core/gameHistory.js';
+import { openGameHistoryModal } from '../../ui/historyModal.js';
 import {
   createFullDeck32,
   BANQI_RANK,
@@ -119,6 +121,18 @@ export function mountXiangqiShowdown(container, opts = {}) {
     const win = scored[0];
     const msg = `👑 ${win.seat.nickname} 以【${win.ev.label}】獨得獎池 $${fmt(gs.pot)}！`;
     gs = { ...gs, phase: 'reveal', winnerUid: win.seat.uid, log: msg };
+    const iWon = win.seat.uid === myUid;
+    const myEv = evaluateShowdownHand(gs.hands?.[myUid]);
+    recordGameRound({
+      gameId: 'xiangqi_showdown',
+      mode: mode === 'solo' ? '單人' : '多人對戰',
+      bet: ante,
+      payout: iWon ? gs.pot : 0,
+      net: iWon ? gs.pot - ante : -ante,
+      resultBadge: iWon ? `勝・${myEv.label}` : `敗・${myEv.label}`,
+      detailText: `我的牌型：${myEv.label}｜${msg}`,
+      isWin: iWon
+    });
 
     if (mode === 'solo') {
       if (win.seat.uid === 'solo_me') {
@@ -223,7 +237,7 @@ export function mountXiangqiShowdown(container, opts = {}) {
       <div class="xq-top-bar">
         <button type="button" class="xq-btn-sm" id="xq-sd-back">🔙 返回</button>
         <div class="xq-turn-banner">⚡ 象棋三張 · 獎池 $${fmt(gs.pot)}</div>
-        <span class="xq-timer-pill">${gs.phase === 'reveal' ? '開牌' : mode === 'pvp' ? `⏱ ${remSec}s` : '一輪定勝負'}</span>
+        <button type="button" class="gh-entry-btn" id="xq-sd-hist-btn" aria-label="遊玩紀錄">📜 紀錄</button>
       </div>
       <div class="xq-sd-legend">至尊(帥+將) ＞ 同色順 ＞ 兵卒三條 ＞ 對子 ＞ 品級總和</div>
       <div class="xq-sd-grid">
@@ -253,6 +267,10 @@ export function mountXiangqiShowdown(container, opts = {}) {
       </div>
     `;
 
+    root.querySelector('#xq-sd-hist-btn')?.addEventListener('click', () => {
+      audio.btn();
+      openGameHistoryModal(document.querySelector('#app-shell') || root, { gameId: 'xiangqi_showdown' });
+    });
     root.querySelector('#xq-sd-back')?.addEventListener('click', () => { audio.btn(); onBack?.(); });
     root.querySelector('#xq-sd-peek')?.addEventListener('click', () => {
       audio.chessClack();

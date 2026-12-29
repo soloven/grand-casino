@@ -1,6 +1,8 @@
 import { audio } from '../../core/audio.js';
 import { roomService } from '../../core/roomService.js';
 import { renderMahjongTileImg } from '../mahjongTiles.js';
+import { recordGameRound } from '../../core/gameHistory.js';
+import { openGameHistoryModal } from '../../ui/historyModal.js';
 
 const WAN = ['1m', '2m', '3m', '4m', '5m', '6m', '7m', '8m', '9m'];
 const HONORS = ['E', 'S', 'W', 'N', 'Z', 'F', 'B'];
@@ -132,6 +134,18 @@ export function mountMahjongPvp(container, { room: initRoom, myUid, onFinish, on
       score: winnerUid === s.uid ? 100 : (winnerUid ? 0 : countPairs(curRoom.gameState?.hands?.[s.uid])),
       extra: winnerUid === s.uid ? reason : (winnerUid ? '惜敗' : `對子 ${countPairs(curRoom.gameState?.hands?.[s.uid])}`)
     }));
+    const ante = Number(curRoom.ante || curRoom.bet || 0);
+    const iWon = winnerUid === myUid;
+    recordGameRound({
+      gameId: 'mahjong_pvp',
+      mode: '多人對戰',
+      bet: ante,
+      payout: iWon ? ante * 2 : (!winnerUid ? ante : 0),
+      net: iWon ? ante : (!winnerUid ? 0 : -ante),
+      resultBadge: iWon ? `勝・${reason}` : (!winnerUid ? '流局' : '連線惜敗'),
+      detailText: `房間 ${curRoom.code || ''}｜${reason}`,
+      isWin: iWon
+    });
     onFinish(rankings);
   };
 
@@ -294,6 +308,7 @@ export function mountMahjongPvp(container, { room: initRoom, myUid, onFinish, on
       <div class="pvp-bj-top">
         <span class="pvp-bj-title">🀄 二人麻將 · 剩 ${gs.wall?.length || 0} 張</span>
         <div style="display:flex;align-items:center;gap:4px;">
+          <button type="button" class="gh-entry-btn" id="pvp-mj-hist-btn" aria-label="遊玩紀錄">📜 紀錄</button>
           <span class="pvp-turn-pill">⏱ ${remSec}s</span>
           <button type="button" class="pvp-th-exit" id="pvp-mj-exit" aria-label="退出對戰">✕</button>
         </div>
@@ -343,6 +358,10 @@ export function mountMahjongPvp(container, { room: initRoom, myUid, onFinish, on
           render();
         }
       });
+    });
+    root.querySelector('#pvp-mj-hist-btn')?.addEventListener('click', () => {
+      audio.btn();
+      openGameHistoryModal(document.querySelector('#app-shell') || root, { gameId: 'mahjong_pvp' });
     });
     root.querySelector('#pvp-mj-discard')?.addEventListener('click', () => {
       if (myTurn && selectedIdx >= 0) discardTile(myUid, myHand[selectedIdx]);

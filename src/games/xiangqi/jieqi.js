@@ -3,6 +3,8 @@ import { audio } from '../../core/audio.js';
 import { fx } from '../../core/fx.js';
 import { roomService } from '../../core/roomService.js';
 import { fmt, showToast } from '../../core/ui.js';
+import { recordGameRound } from '../../core/gameHistory.js';
+import { openGameHistoryModal } from '../../ui/historyModal.js';
 import {
   shuffleArr,
   rcToIdx,
@@ -132,7 +134,10 @@ export function mountJieqi(container, opts = {}) {
       <div class="xq-top-bar">
         <button type="button" class="xq-btn-sm" id="xq-jq-back">🔙 返回</button>
         <div class="xq-turn-banner" id="xq-jq-banner">揭棋 · 紅先</div>
-        <span class="xq-timer-pill" id="xq-jq-timer">${mode === 'pvp' ? `⏱ ${TURN_SEC}s` : `底注 $${fmt(ante)}`}</span>
+        <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+          <button type="button" class="gh-entry-btn" id="xq-jq-hist-btn" aria-label="遊玩紀錄">📜 紀錄</button>
+          <span class="xq-timer-pill" id="xq-jq-timer">${mode === 'pvp' ? `⏱ ${TURN_SEC}s` : `$${fmt(ante)}`}</span>
+        </div>
       </div>
       <div class="xq-board-wrap" id="xq-jq-wrap">
         <canvas class="xq-board-canvas" id="xq-jq-canvas"></canvas>
@@ -186,6 +191,7 @@ export function mountJieqi(container, opts = {}) {
     }
   };
 
+  let recordedEnd = false;
   const finishMatch = (winSide, reason) => {
     winner = winSide;
     selected = -1;
@@ -193,6 +199,20 @@ export function mountJieqi(container, opts = {}) {
     if (logEl) logEl.textContent = reason;
     updateHud();
     fitAndDraw();
+    if (!recordedEnd) {
+      recordedEnd = true;
+      const iWon = winSide === mySide();
+      recordGameRound({
+        gameId: 'jieqi',
+        mode: mode === 'solo' ? '單人' : '多人對戰',
+        bet: ante,
+        payout: iWon ? ante * 2 : 0,
+        net: iWon ? ante : -ante,
+        resultBadge: iWon ? '勝・揭棋凱旋' : '敗・惜敗',
+        detailText: `${mode === 'solo' ? '對手：揭棋 AI' : '連線對戰'}｜${reason}`,
+        isWin: iWon
+      });
+    }
     if (mode === 'solo') {
       if (winSide === 'r') {
         wallet.credit(ante * 2, true);
@@ -309,6 +329,10 @@ export function mountJieqi(container, opts = {}) {
   });
   canvas.addEventListener('pointercancel', () => {});
 
+  container.querySelector('#xq-jq-hist-btn')?.addEventListener('click', () => {
+    audio.btn();
+    openGameHistoryModal(document.querySelector('#app-shell') || container, { gameId: 'jieqi' });
+  });
   container.querySelector('#xq-jq-back')?.addEventListener('click', () => { audio.btn(); onBack?.(); });
   container.querySelector('#xq-jq-resign')?.addEventListener('click', () => {
     if (!winner) finishMatch(oppSide(mySide()), `${mySide() === 'r' ? '紅方' : '黑方'}認輸`);
@@ -317,6 +341,7 @@ export function mountJieqi(container, opts = {}) {
     if (mode !== 'solo') return;
     if (!wallet.debit(ante, true)) { showToast(`籌碼不足 $${fmt(ante)}`, 'error'); return; }
     audio.chessClack();
+    recordedEnd = false;
     board = createJieqiBoard();
     turn = 'r';
     selected = -1;

@@ -3,6 +3,8 @@ import { audio } from '../core/audio.js';
 import { fx } from '../core/fx.js';
 import { lcdStage } from '../core/lcdStage.js';
 import { openUnifiedSetupModal } from '../components/tableSetupModal.js';
+import { recordGameRound } from '../core/gameHistory.js';
+import { openGameHistoryModal } from '../ui/historyModal.js';
 import {
   AI_BANKROLL_OPTIONS,
   DEFAULT_AI_BANKROLL,
@@ -274,6 +276,18 @@ function finishGame() {
   }
 
   state.playerLastDelta = playerWon ? (payout - state.ante) : -state.ante;
+  const myRow = rawRows.find((r) => r.seat === 0);
+  recordGameRound({
+    gameId: 'sevens',
+    mode: '單人',
+    bet: state.ante,
+    payout: playerWon ? payout : 0,
+    net: state.playerLastDelta,
+    resultBadge: perfectDragon ? '🐉 斷龍完勝 ×2!' : (playerWon ? '🏆 排七奪冠' : `蓋牌 ${myRow?.pts ?? 0}點`),
+    detailText: `我方蓋牌 ${myRow?.cnt ?? 0} 張 (${myRow?.pts ?? 0}點)｜冠軍：${winners.map((w) => w.label).join('、')}`,
+    isWin: playerWon,
+    isBigWin: perfectDragon
+  });
 
   const newlyBankrupt = [];
   for (const row of rawRows) {
@@ -416,7 +430,10 @@ function renderSeats(showDeltas = false) {
         `;
       }).join('')}
       </div>
-      <button type="button" class="ai-strip-cfg-btn" id="sev-cfg-btn" aria-label="換桌設定">⚙️</button>
+      <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+        <button type="button" class="gh-entry-btn" id="sev-hist-btn" aria-label="遊玩紀錄">📜 紀錄</button>
+        <button type="button" class="ai-strip-cfg-btn" id="sev-cfg-btn" aria-label="換桌設定">⚙️</button>
+      </div>
     </div>
   `;
 }
@@ -591,6 +608,10 @@ function render() {
   });
   containerRef.querySelector('#sev-chg-ante')?.addEventListener('click', () => { audio.btn(); state.phase = 'ante'; render(); });
 
+  containerRef.querySelector('#sev-hist-btn')?.addEventListener('click', () => {
+    audio.btn();
+    openGameHistoryModal(document.querySelector('#app-shell') || containerRef, { gameId: 'sevens' });
+  });
   containerRef.querySelector('#sev-cfg-btn')?.addEventListener('click', () => {
     audio.btn();
     openUnifiedSetupModal(containerRef, {

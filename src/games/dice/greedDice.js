@@ -6,6 +6,8 @@ import { roomService, AI_BACKFILL_POOL } from '../../core/roomService.js';
 import { fmt, showToast } from '../../core/ui.js';
 import { rollDice, scoreFarkleSelection, hasAnyFarkleScore, aiPickFarkleStep } from './diceRules.js';
 import { DICE_QUICK_CHATS, mountDiceStage, renderQuickChatBar, showDiceBubble } from './diceVisual.js';
+import { recordGameRound } from '../../core/gameHistory.js';
+import { openGameHistoryModal } from '../../ui/historyModal.js';
 
 const TARGET = 2000;
 const arr = (v) => (Array.isArray(v) ? v : []);
@@ -247,9 +249,12 @@ export function mountGreedDice(container, opts = {}) {
 
     if (gs.phase === 'ended' && !settled) {
       settled = true;
+      const iWon = gs.winnerUid === myUid;
+      let payout = 0;
       if (mode === 'solo') {
-        if (gs.winnerUid === myUid) {
+        if (iWon) {
           const gain = ante * (order.length - 1);
+          payout = ante + gain;
           wallet.credit(gain, true);
           audio.bigWin();
           fx.goldenRain(36);
@@ -259,10 +264,23 @@ export function mountGreedDice(container, opts = {}) {
           audio.lose();
           showToast(`💸 落敗 -$${fmt(ante)}`, 'error');
         }
-      } else if (gs.winnerUid === myUid) {
+      } else if (iWon) {
+        payout = ante * order.length;
         audio.bigWin();
         fx.goldenRain(36);
       }
+      const myScore = Number(obj(gs.scores)[myUid]) || 0;
+      const topOpp = Math.max(0, ...order.filter((u) => u !== myUid).map((u) => Number(obj(gs.scores)[u]) || 0));
+      recordGameRound({
+        gameId: 'greed_dice',
+        mode: mode === 'solo' ? '單人' : '多人對戰',
+        bet: ante,
+        payout,
+        net: payout - ante,
+        resultBadge: iWon ? `奪冠・${fmt(myScore)}分` : `落敗・${fmt(myScore)}分`,
+        detailText: `我的總分 ${fmt(myScore)} 分｜對手最高 ${fmt(topOpp)} 分（共 ${gs.roundNum} 輪）`,
+        isWin: iWon
+      });
     }
 
     topSlot.innerHTML = `
@@ -271,7 +289,10 @@ export function mountGreedDice(container, opts = {}) {
           <div class="dz-hub-title" style="font-size:15px;">🔥 貪心骰子（6 顆 3D 物理）</div>
           <div class="dz-hub-sub">先達 ${fmt(TARGET)} 分或 5 輪 · 第 ${gs.roundNum}/5 輪</div>
         </div>
-        <button type="button" class="dz-icon-btn" id="gd-exit-btn">🚪</button>
+        <div class="dz-top-btns">
+          <button type="button" class="gh-entry-btn" id="gd-hist-btn" aria-label="遊玩紀錄">📜 紀錄</button>
+          <button type="button" class="dz-icon-btn" id="gd-exit-btn">🚪</button>
+        </div>
       </div>
       <div class="dz-seats-row">
         ${order.map((uid) => {
@@ -310,6 +331,10 @@ export function mountGreedDice(container, opts = {}) {
       </div>
     `;
 
+    topSlot.querySelector('#gd-hist-btn')?.addEventListener('click', () => {
+      audio.btn();
+      openGameHistoryModal(arenaEl, { gameId: 'greed_dice' });
+    });
     topSlot.querySelector('#gd-exit-btn')?.addEventListener('click', () => { audio.btn(); onLeave(); });
     botSlot.querySelector('#gd-leave-btn')?.addEventListener('click', () => { audio.btn(); onLeave(); });
     botSlot.querySelector('#gd-bank-btn')?.addEventListener('click', () => dispatchStep(true));

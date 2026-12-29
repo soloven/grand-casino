@@ -7,6 +7,8 @@ import { roomService, AI_BACKFILL_POOL } from '../../core/roomService.js';
 import { fmt, showToast } from '../../core/ui.js';
 import { rollDice, SICBO_BETS, evalSicBoBet } from './diceRules.js';
 import { DICE_QUICK_CHATS, mountDiceStage, renderQuickChatBar, showDiceBubble } from './diceVisual.js';
+import { recordGameRound, getGameHistory } from '../../core/gameHistory.js';
+import { openGameHistoryModal } from '../../ui/historyModal.js';
 
 const BET_MS = 15000;
 const CHIPS = [100, 500, 1000];
@@ -202,14 +204,19 @@ export function mountSicBo(container, opts = {}) {
       settledRound = gs.roundNum;
       let winReturn = 0;
       const d = arr(gs.dice);
+      const betDetails = [];
       for (const [betId, amt] of Object.entries(myBets)) {
         const res = evalSicBoBet(betId, d);
+        const def = SICBO_BETS.find((b) => b.id === betId);
+        betDetails.push(`${def?.label || betId}$${fmt(amt)}`);
         if (res.win) winReturn += Number(amt) * (res.odds + 1);
       }
+      let finalPay = 0;
+      let bonus = 0;
       if (winReturn > 0) {
         const burstRate = burstConfig.getState().globalJackpotRate;
-        const bonus = winReturn >= 400 && burstRate > 1.0 && Math.random() < 0.25 ? Math.round(winReturn * 0.25 * (burstRate - 1)) : 0;
-        const finalPay = winReturn + bonus;
+        bonus = winReturn >= 400 && burstRate > 1.0 && Math.random() < 0.25 ? Math.round(winReturn * 0.25 * (burstRate - 1)) : 0;
+        finalPay = winReturn + bonus;
         if (mode === 'solo') wallet.credit(finalPay, true);
         else wallet.creditReal(finalPay, true);
         audio.bigWin();
@@ -225,11 +232,26 @@ export function mountSicBo(container, opts = {}) {
       } else if (myTotalBet > 0) {
         audio.lose();
       }
+      const dSum = d.reduce((a, b) => a + b, 0);
+      const isTriple = d.length === 3 && d[0] === d[1] && d[1] === d[2];
+      const badge = isTriple ? `圍骰 ${d.join('')}` : `${dSum >= 11 ? '大' : '小'} ${dSum}點・${dSum % 2 ? '單' : '雙'}`;
+      recordGameRound({
+        gameId: 'sicbo',
+        mode: mode === 'solo' ? '單人' : '多人對戰',
+        bet: myTotalBet,
+        payout: finalPay,
+        net: finalPay - myTotalBet,
+        resultBadge: badge,
+        detailText: `${d.join(' + ')} = ${dSum} 點｜${betDetails.length ? `押注：${betDetails.join('、')}` : '觀戰未押注'}${bonus ? `（含爆率紅利 +$${fmt(bonus)}）` : ''}`,
+        visualData: { type: 'dice', values: d },
+        isBigWin: isTriple || finalPay >= 1000
+      });
     }
 
     const mainBets = SICBO_BETS.filter((b) => b.group === 'main');
     const tripleBets = SICBO_BETS.filter((b) => b.group === 'triple' || b.group === 'specTriple');
     const sumBets = SICBO_BETS.filter((b) => b.group === 'sum');
+    const roadItems = getGameHistory('sicbo').records.slice(0, 10).reverse();
 
     topSlot.innerHTML = `
       <div class="dz-topbar">
@@ -237,9 +259,25 @@ export function mountSicBo(container, opts = {}) {
           <div class="dz-hub-title" style="font-size:15px;">🏮 澳門骰寶（3D 玻璃罩）</div>
           <div class="dz-hub-sub" id="sb2-sub-txt">${gs.phase === 'bet' ? `押注倒數 ${remSec}s` : '開獎結算'} · 已押 $${fmt(myTotalBet)}</div>
         </div>
-        <button type="button" class="dz-icon-btn" id="sb2-exit-btn">🚪</button>
+        <div class="dz-top-btns">
+          <button type="button" class="gh-entry-btn" id="sb2-hist-btn" aria-label="遊玩紀錄">📜 紀錄</button>
+          <button type="button" class="dz-icon-btn" id="sb2-exit-btn">🚪</button>
+        </div>
       </div>
       <div class="dz-status-bar"><span>${esc(gs.log || '')}</span></div>
+      ${roadItems.length > 0 ? `
+        <div class="dz-road-strip" aria-label="近期開獎走勢">
+          <span class="dz-road-lbl">📊 走勢</span>
+          ${roadItems.map((it) => {
+            const vd = it.visualData?.values || [];
+            const sum = vd.reduce((a, b) => a + (Number(b) || 0), 0);
+            const tri = vd.length === 3 && vd[0] === vd[1] && vd[1] === vd[2];
+            const cls = tri ? 'triple' : sum >= 11 ? 'big' : 'small';
+            const txt = tri ? '圍' : sum >= 11 ? `大${sum}` : `小${sum}`;
+            return `<span class="dz-road-pill ${cls}">${txt}</span>`;
+          }).join('')}
+        </div>
+      ` : ''}
     `;
 
     botSlot.innerHTML = `
@@ -265,6 +303,10 @@ export function mountSicBo(container, opts = {}) {
       </div>
     `;
 
+    topSlot.querySelector('#sb2-hist-btn')?.addEventListener('click', () => {
+      audio.btn();
+      openGameHistoryModal(arenaEl, { gameId: 'sicbo' });
+    });
     topSlot.querySelector('#sb2-exit-btn')?.addEventListener('click', () => { audio.btn(); onLeave(); });
     botSlot.querySelectorAll('[data-sb-chip]').forEach((b) => {
       b.addEventListener('click', () => { selChip = Number(b.dataset.sbChip); audio.btn(); render(); });

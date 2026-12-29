@@ -115,17 +115,24 @@ export function openUnifiedSetupModal(hostEl, options = {}, onConfirm = () => {}
 
 export function renderAiStripBar(ais, {
   settingsBtnId = 'ai-cfg-btn',
+  historyBtnId = '',
   soloLabel = '單人模式',
   showDeltas = false,
   metaFn = null,
   progressFn = null
 } = {}) {
+  const histBtn = historyBtnId
+    ? `<button type="button" class="ai-strip-cfg-btn gh-strip-btn" id="${historyBtnId}" aria-label="遊玩紀錄">📜 紀錄</button>`
+    : '';
   const list = Array.isArray(ais) ? ais : [];
   if (list.length === 0) {
     return `
       <div class="ai-strip-bar solo">
         <span class="ai-strip-solo-txt">🎮 ${soloLabel}</span>
-        <button type="button" class="ai-strip-cfg-btn" id="${settingsBtnId}">⚙️ 換桌</button>
+        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+          ${histBtn}
+          <button type="button" class="ai-strip-cfg-btn" id="${settingsBtnId}">⚙️ 換桌</button>
+        </div>
       </div>
     `;
   }
@@ -162,7 +169,10 @@ export function renderAiStripBar(ais, {
           `;
         }).join('')}
       </div>
-      <button type="button" class="ai-strip-cfg-btn" id="${settingsBtnId}" aria-label="換桌設定">⚙️</button>
+      <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+        ${histBtn}
+        <button type="button" class="ai-strip-cfg-btn" id="${settingsBtnId}" aria-label="換桌設定">⚙️</button>
+      </div>
     </div>
   `;
 }

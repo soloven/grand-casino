@@ -2,6 +2,8 @@ import { audio } from '../../core/audio.js';
 import { TILES, MAP_W, MAP_H, propRent, upgradeCost } from '../../core/monopolySync.js';
 import { roomService } from '../../core/roomService.js';
 import { fmt } from '../../core/ui.js';
+import { recordGameRound } from '../../core/gameHistory.js';
+import { openGameHistoryModal } from '../../ui/historyModal.js';
 
 const PAWN_COLORS = ['#0ea5e9', '#e11d48', '#a855f7', '#f59e0b'];
 const TURN_SEC = 25;
@@ -76,6 +78,7 @@ export function mountMonopolyPvp(container, { room: initRoom, myUid, onFinish, o
       <div class="pvp-mono-top">
         <div class="pvp-mono-players" id="pvp-mono-players"></div>
         <div class="pvp-mono-meta">
+          <button type="button" class="gh-entry-btn" id="pvp-m-hist-btn" aria-label="遊玩紀錄">📜 紀錄</button>
           <span id="pvp-mono-round">R1/${MAX_ROUNDS}</span>
           <span class="pvp-turn-pill" id="pvp-mono-timer">⏱ ${TURN_SEC}s</span>
           <button type="button" class="pvp-th-exit" id="pvp-m-exit" aria-label="退出對戰">✕</button>
@@ -328,6 +331,20 @@ export function mountMonopolyPvp(container, { room: initRoom, myUid, onFinish, o
           extra: `資產 $${fmt(total)}`
         };
       });
+      const sorted = [...rankings].sort((a, b) => b.score - a.score);
+      const myR = sorted.find((r) => r.uid === myUid);
+      const iWon = sorted[0]?.uid === myUid;
+      const ante = Number(curRoom.ante || curRoom.bet || 0);
+      recordGameRound({
+        gameId: 'monopoly25d',
+        mode: '多人對戰',
+        bet: ante,
+        payout: iWon ? ante * seats.length : 0,
+        net: iWon ? ante * (seats.length - 1) : -ante,
+        resultBadge: iWon ? '🏆 連線大富翁冠軍!' : `連線第 ${sorted.findIndex((r) => r.uid === myUid) + 1} 名`,
+        detailText: `房間 ${curRoom.code || ''}｜${myR?.extra || ''}｜冠軍 ${sorted[0]?.nickname || ''}`,
+        isWin: iWon
+      });
       onFinish(rankings);
       return true;
     }
@@ -562,6 +579,10 @@ export function mountMonopolyPvp(container, { room: initRoom, myUid, onFinish, o
     }
   };
 
+  container.querySelector('#pvp-m-hist-btn')?.addEventListener('click', () => {
+    audio.btn();
+    openGameHistoryModal(document.querySelector('#app-shell') || container, { gameId: 'monopoly25d' });
+  });
   container.querySelector('#pvp-m-exit')?.addEventListener('click', () => onLeave?.());
   rollBtn.addEventListener('click', () => performMove(myUid));
   remoteBtn.addEventListener('click', () => { audio.btn(); remoteOpen = !remoteOpen; renderHud(); });

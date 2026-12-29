@@ -3,6 +3,8 @@ import { audio } from '../core/audio.js';
 import { fx } from '../core/fx.js';
 import { lcdStage } from '../core/lcdStage.js';
 import { openUnifiedSetupModal } from '../components/tableSetupModal.js';
+import { recordGameRound } from '../core/gameHistory.js';
+import { openGameHistoryModal } from '../ui/historyModal.js';
 import {
   AI_BANKROLL_OPTIONS,
   DEFAULT_AI_BANKROLL,
@@ -299,6 +301,18 @@ function finishGame(winnerSeat) {
   }
 
   state.playerLastDelta = playerDelta;
+  const myRem = rows.find((r) => r.seat === 0)?.rem ?? 0;
+  recordGameRound({
+    gameId: 'bigtwo',
+    mode: '單人',
+    bet: playerDelta < 0 ? Math.abs(playerDelta) : state.ante,
+    payout: winnerSeat === 0 ? payout : 0,
+    net: playerDelta,
+    resultBadge: winnerSeat === 0 ? '🏆 大老二奪冠!' : `落敗・剩 ${myRem} 張`,
+    detailText: `贏家：${whoLabel(winnerSeat)}｜我方剩餘 ${myRem} 張（底注 $${fmt(state.ante)}）`,
+    isWin: winnerSeat === 0,
+    isBigWin: winnerSeat === 0 && playerDelta >= state.ante * 3
+  });
 
   const newlyBankrupt = [];
   for (const r of rows) {
@@ -410,7 +424,8 @@ function renderSeats(showDeltas = false) {
         `;
       }).join('')}
       </div>
-      <button type="button" class="ai-strip-cfg-btn" id="bt-hist-btn" aria-label="出牌紀錄">📜</button>
+      <button type="button" class="gh-entry-btn" id="bt-log-btn" aria-label="遊玩紀錄">📜 紀錄</button>
+      <button type="button" class="ai-strip-cfg-btn" id="bt-hist-btn" aria-label="出牌紀錄">牌譜</button>
       <button type="button" class="ai-strip-cfg-btn" id="bt-cfg-btn" aria-label="換桌設定">⚙️</button>
     </div>
   `;
@@ -671,6 +686,10 @@ function render() {
   });
   containerRef.querySelector('#bt-chg-btn')?.addEventListener('click', () => { audio.btn(); state.phase = 'setup'; render(); });
 
+  containerRef.querySelector('#bt-log-btn')?.addEventListener('click', () => {
+    audio.btn();
+    openGameHistoryModal(document.querySelector('#app-shell') || containerRef, { gameId: 'bigtwo' });
+  });
   containerRef.querySelector('#bt-cfg-btn')?.addEventListener('click', () => {
     audio.btn();
     openUnifiedSetupModal(containerRef, {

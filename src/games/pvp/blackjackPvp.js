@@ -1,5 +1,7 @@
 import { audio } from '../../core/audio.js';
 import { roomService } from '../../core/roomService.js';
+import { recordGameRound } from '../../core/gameHistory.js';
+import { openGameHistoryModal } from '../../ui/historyModal.js';
 
 const SUITS = [
   { sym: '♠', red: false },
@@ -159,6 +161,20 @@ export function mountBlackjackPvp(container, { room: initRoom, myUid, onFinish, 
               extra: val > 21 ? `爆牌 (${val})` : isBj ? 'Blackjack 21!' : `${val} 點`
             };
           });
+          const sortedRank = [...rankings].sort((a, b) => b.score - a.score);
+          const myRank = sortedRank.find((r) => r.uid === myUid);
+          const ante = Number(curRoom.ante || curRoom.bet || 0);
+          const iWon = sortedRank[0]?.uid === myUid;
+          recordGameRound({
+            gameId: 'blackjack',
+            mode: '多人對戰',
+            bet: ante,
+            payout: iWon ? ante * seats.length : 0,
+            net: iWon ? ante * (seats.length - 1) : -ante,
+            resultBadge: iWon ? `連線勝・${myRank?.extra || ''}` : `連線敗・${myRank?.extra || ''}`,
+            detailText: `房間 ${curRoom.code || ''}｜冠軍 ${sortedRank[0]?.nickname || ''} (${sortedRank[0]?.extra || ''})`,
+            isWin: iWon
+          });
           onFinish(rankings);
         }, 2000);
       }
@@ -204,6 +220,7 @@ export function mountBlackjackPvp(container, { room: initRoom, myUid, onFinish, 
       <div class="pvp-bj-top">
         <span class="pvp-bj-title">🃏 真人 21 點同桌 PK</span>
         <div style="display:flex;align-items:center;gap:4px;">
+          <button type="button" class="gh-entry-btn" id="pvp-bj-hist-btn" aria-label="遊玩紀錄">📜 紀錄</button>
           <span class="pvp-turn-pill">${gs.phase === 'reveal' ? '攤牌結算中！' : `⏱ ${remSec}s`}</span>
           <button type="button" class="pvp-th-exit" id="pvp-bj-exit" aria-label="退出對戰">✕</button>
         </div>
@@ -235,6 +252,10 @@ export function mountBlackjackPvp(container, { room: initRoom, myUid, onFinish, 
       </div>
     `;
 
+    root.querySelector('#pvp-bj-hist-btn')?.addEventListener('click', () => {
+      audio.btn();
+      openGameHistoryModal(document.querySelector('#app-shell') || root, { gameId: 'blackjack' });
+    });
     root.querySelector('#pvp-bj-exit')?.addEventListener('click', () => onLeave?.());
     root.querySelector('#pvp-bj-hit')?.addEventListener('click', () => doHit(myUid));
     root.querySelector('#pvp-bj-stand')?.addEventListener('click', () => doStand(myUid, false));

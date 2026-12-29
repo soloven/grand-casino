@@ -1,6 +1,7 @@
 import { wallet } from './wallet.js';
 import { audio } from './audio.js';
 import { monopolySync } from './monopolySync.js';
+import { recordGameRound } from './gameHistory.js';
 
 const STOCK_SAVE_KEY = 'casino_stock_market_v1';
 const MAX_HISTORY = 16;
@@ -438,9 +439,22 @@ function sellStock(code, qty, { isLive = false } = {}) {
   else state.playerHoldings[code] = { shares: remain, avgCost: cur.avgCost };
 
   wallet.credit(payout, false);
+  const costBasis = Math.round(cur.avgCost * n);
+  const netProfit = payout - costBasis;
+  recordGameRound({
+    gameId: 'stock_market',
+    mode: '單人',
+    bet: costBasis,
+    payout,
+    net: netProfit,
+    resultBadge: netProfit >= 0 ? `📈 獲利賣出 ${code}` : `📉 停損賣出 ${code}`,
+    detailText: `賣出 ${DEF_MAP.get(code)?.name || code} ${n} 股｜均價 $${cur.avgCost} → 賣價 $${s.price}${wealthBonus > 0 ? `｜財神+$${wealthBonus}` : ''}`,
+    isWin: netProfit > 0,
+    isBigWin: netProfit >= 1000
+  });
   audio.stockTrade();
   commit();
-  return { ok: true, qty: n, gross, fee, wealthBonus, payout, profit: payout - Math.round(cur.avgCost * n) };
+  return { ok: true, qty: n, gross, fee, wealthBonus, payout, profit: netProfit };
 }
 
 // ========== ⚡ 融資槓桿合約（2x / 5x，多空雙向） ==========
@@ -547,6 +561,18 @@ function closeContract(code, { isLive = false } = {}) {
   if (payout > 0) {
     wallet.credit(payout, false);
   }
+  const cNet = payout - c.margin;
+  recordGameRound({
+    gameId: 'stock_market',
+    mode: '單人',
+    bet: c.margin,
+    payout,
+    net: cNet,
+    resultBadge: cNet >= 0 ? `⚡ 合約獲利 ${c.leverage}x` : `⚡ 合約虧損 ${c.leverage}x`,
+    detailText: `${DEF_MAP.get(code)?.name || code} ${c.leverage}x ${c.side === 'long' ? '做多' : '做空'}｜開倉 $${c.entryPrice} → 平倉 $${s.price}`,
+    isWin: cNet > 0,
+    isBigWin: cNet >= 1000
+  });
   audio.contractClose();
   commit();
   return { ok: true, payout, pnl: met.pnl, wealthBonus, fee };
@@ -584,6 +610,16 @@ function checkContractLiquidations(silent = false) {
       if (refund > 0) wallet.credit(refund, false);
       delete state.playerContracts[code];
       const msg = `💥 慘遭爆倉！【${def.name}】${c.leverage}x ${c.side === 'long' ? '做多' : '做空'} 合約已強制平倉！（退回 $${refund}）`;
+      recordGameRound({
+        gameId: 'stock_market',
+        mode: '單人',
+        bet: c.margin,
+        payout: refund,
+        net: refund - c.margin,
+        resultBadge: `💥 爆倉強平 ${c.leverage}x`,
+        detailText: `${def.name} ${c.leverage}x ${c.side === 'long' ? '做多' : '做空'} 跌破維持率遭強制平倉`,
+        isWin: false
+      });
       events.push({ owner: 'player', code, name: def.name, leverage: c.leverage, side: c.side, refund, msg, at: Date.now() });
       state.news = msg;
     } else if (met.maintPct <= 25) {
@@ -1044,6 +1080,17 @@ function advanceMarketDay({ runAi = true, silent = false } = {}) {
   }
   if (dividendPaid > 0) {
     wallet.credit(dividendPaid, false);
+    recordGameRound({
+      gameId: 'stock_market',
+      mode: '單人',
+      bet: 0,
+      payout: dividendPaid,
+      net: dividendPaid,
+      resultBadge: '💰 現股配息入帳',
+      detailText: `配息明細：${divNotes.join('、')}`,
+      isWin: true,
+      isBigWin: dividendPaid >= 1000
+    });
     highlights.push(`💰 配息 +$${dividendPaid}`);
     pickedNews = `📢 配息公告：${divNotes.join('、')}${ms.playerGod?.id === 'wealth' ? '（含大財神+20%）' : ''}，共入帳 $${dividendPaid}！`;
     if (!silent) audio.stockDividend();

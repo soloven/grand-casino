@@ -11,6 +11,7 @@ import { stockMarket } from '../core/stockMarket.js';
 import { onlineService } from '../core/onlineService.js';
 import { AI_BANKROLL_OPTIONS, getProfileByIndex } from '../core/aiRoster.js';
 import { fmt } from '../core/ui.js';
+import { openGameHistoryModal } from '../ui/historyModal.js';
 import { GODS } from './monopoly/data.js';
 import { mountMonopoly25D } from './monopoly/gameView.js';
 
@@ -130,6 +131,9 @@ function render() {
         <button type="button" class="btn-dark m25-l-sec" id="m25-launch-inline">
           🖥️ 直接於本頁滿版開啟
         </button>
+        <button type="button" class="btn-dark m25-l-sec" id="m25-launcher-hist">
+          📜 查看大富翁對戰紀錄
+        </button>
       </div>
     </div>
   `;
@@ -153,6 +157,10 @@ function render() {
   containerRef.querySelector('#m25-launch-inline')?.addEventListener('click', () => {
     audio.btn();
     openFallbackOverlay();
+  });
+  containerRef.querySelector('#m25-launcher-hist')?.addEventListener('click', () => {
+    audio.btn();
+    openGameHistoryModal(document.querySelector('#app-shell') || containerRef, { gameId: 'monopoly25d' });
   });
 }
 

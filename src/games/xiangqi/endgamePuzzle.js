@@ -2,6 +2,8 @@ import { wallet } from '../../core/wallet.js';
 import { audio } from '../../core/audio.js';
 import { fx } from '../../core/fx.js';
 import { fmt, showToast } from '../../core/ui.js';
+import { recordGameRound } from '../../core/gameHistory.js';
+import { openGameHistoryModal } from '../../ui/historyModal.js';
 import {
   createEmptyClassicBoard,
   rcToIdx,
@@ -242,7 +244,7 @@ export function mountEndgamePuzzle(container, { onBack } = {}) {
       <div class="xq-top-bar">
         <button type="button" class="xq-btn-sm" id="xq-pz-back">🔙 返回</button>
         <div class="xq-turn-banner">🧩 第 ${curIdx + 1}/10 關：${pz.name}</div>
-        <span class="xq-timer-pill">已破 ${doneCnt}/10</span>
+        <button type="button" class="gh-entry-btn" id="xq-pz-hist-btn" aria-label="遊玩紀錄">📜 紀錄</button>
       </div>
       <div class="xq-pz-meta">
         <span>限 <b>${pz.maxMoves}</b> 步絕殺 ｜ 剩 <b>${movesLeft}</b> 步</span>
@@ -307,7 +309,9 @@ export function mountEndgamePuzzle(container, { onBack } = {}) {
           solved = true;
           audio.bigWin();
           fx.goldenRain(36);
-          if (!cleared[pz.id]) {
+          const firstClear = !cleared[pz.id];
+          const payout = firstClear ? pz.reward : 0;
+          if (firstClear) {
             cleared[pz.id] = true;
             saveCleared(cleared);
             wallet.credit(pz.reward, true);
@@ -315,6 +319,17 @@ export function mountEndgamePuzzle(container, { onBack } = {}) {
           } else {
             showToast(`✅ 再次破解【${pz.name}】！`, 'info');
           }
+          recordGameRound({
+            gameId: 'xiangqi_puzzle',
+            mode: '單人',
+            bet: 0,
+            payout,
+            net: payout,
+            resultBadge: firstClear ? '🏆 首次破關' : '✅ 再次破關',
+            detailText: `第 ${curIdx + 1} 關【${pz.name}】｜使用 ${pz.maxMoves - movesLeft}/${pz.maxMoves} 步完成絕殺`,
+            isWin: true,
+            isBigWin: firstClear
+          });
           render();
           return;
         }
@@ -322,6 +337,16 @@ export function mountEndgamePuzzle(container, { onBack } = {}) {
           failed = true;
           audio.lose();
           showToast(`「${pieceChar(mv)}」未能絕殺，請點擊重置再試！`, 'error');
+          recordGameRound({
+            gameId: 'xiangqi_puzzle',
+            mode: '單人',
+            bet: 0,
+            payout: 0,
+            net: 0,
+            resultBadge: '❌ 挑戰失敗',
+            detailText: `第 ${curIdx + 1} 關【${pz.name}】｜${pz.maxMoves} 步內未能絕殺`,
+            isWin: false
+          });
         }
         render();
         return;
@@ -341,6 +366,10 @@ export function mountEndgamePuzzle(container, { onBack } = {}) {
     });
     canvas.addEventListener('pointercancel', () => {});
 
+    root.querySelector('#xq-pz-hist-btn')?.addEventListener('click', () => {
+      audio.btn();
+      openGameHistoryModal(document.querySelector('#app-shell') || root, { gameId: 'xiangqi_puzzle' });
+    });
     root.querySelector('#xq-pz-back')?.addEventListener('click', () => { audio.btn(); onBack?.(); });
     root.querySelector('#xq-pz-hint')?.addEventListener('click', () => {
       audio.btn();

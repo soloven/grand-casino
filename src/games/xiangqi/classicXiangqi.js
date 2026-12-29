@@ -3,6 +3,8 @@ import { audio } from '../../core/audio.js';
 import { fx } from '../../core/fx.js';
 import { roomService } from '../../core/roomService.js';
 import { fmt, showToast } from '../../core/ui.js';
+import { recordGameRound } from '../../core/gameHistory.js';
+import { openGameHistoryModal } from '../../ui/historyModal.js';
 import {
   createInitialClassicBoard,
   getLegalMoves,
@@ -109,7 +111,10 @@ export function mountClassicXiangqi(container, opts = {}) {
       <div class="xq-top-bar">
         <button type="button" class="xq-btn-sm" id="xq-back-btn">🔙 返回</button>
         <div class="xq-turn-banner" id="xq-turn-banner">紅方走棋</div>
-        <span class="xq-timer-pill" id="xq-timer-pill">${mode === 'pvp' ? `⏱ ${TURN_SEC}s` : `底注 $${fmt(ante)}`}</span>
+        <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+          <button type="button" class="gh-entry-btn" id="xq-hist-btn" aria-label="遊玩紀錄">📜 紀錄</button>
+          <span class="xq-timer-pill" id="xq-timer-pill">${mode === 'pvp' ? `⏱ ${TURN_SEC}s` : `$${fmt(ante)}`}</span>
+        </div>
       </div>
       ${mode === 'solo' ? `
         <div class="xq-diff-row">
@@ -188,6 +193,7 @@ export function mountClassicXiangqi(container, opts = {}) {
     }
   };
 
+  let recordedEnd = false;
   const finishMatch = (winSide, reason) => {
     winner = winSide;
     selected = -1;
@@ -195,6 +201,23 @@ export function mountClassicXiangqi(container, opts = {}) {
     if (logEl) logEl.textContent = reason;
     updateHud();
     fitAndDraw();
+    if (!recordedEnd) {
+      recordedEnd = true;
+      const side = mySide();
+      const iWon = winSide === side;
+      const isDraw = winSide === 'draw';
+      const oppLabel = mode === 'solo' ? `AI(${difficulty === 'novice' ? '新手' : difficulty === 'master' ? '大師' : '棋聖'})` : '連線對手';
+      recordGameRound({
+        gameId: 'xiangqi_classic',
+        mode: mode === 'solo' ? '單人' : '多人對戰',
+        bet: ante,
+        payout: isDraw ? ante : (iWon ? ante * 2 : 0),
+        net: isDraw ? 0 : (iWon ? ante : -ante),
+        resultBadge: isDraw ? '和棋' : (iWon ? '勝・將軍絕殺' : '敗・惜敗'),
+        detailText: `對手：${oppLabel}｜${reason}${history.length ? `｜共 ${history.length} 步` : ''}`,
+        isWin: iWon
+      });
+    }
     if (mode === 'solo') {
       if (winSide === 'r') {
         wallet.credit(ante * 2, true);
@@ -355,6 +378,10 @@ export function mountClassicXiangqi(container, opts = {}) {
       showToast(`已切換 AI 難度：${b.textContent.trim()}`, 'info');
     });
   });
+  container.querySelector('#xq-hist-btn')?.addEventListener('click', () => {
+    audio.btn();
+    openGameHistoryModal(document.querySelector('#app-shell') || container, { gameId: 'xiangqi_classic' });
+  });
   container.querySelector('#xq-undo-btn')?.addEventListener('click', () => {
     if (mode !== 'solo' || history.length === 0 || winner) return;
     audio.btn();
@@ -385,6 +412,7 @@ export function mountClassicXiangqi(container, opts = {}) {
       return;
     }
     audio.chessClack();
+    recordedEnd = false;
     board = createInitialClassicBoard();
     turn = 'r';
     history = [];
